@@ -19,6 +19,26 @@ enum RoleName {
   SUPER_ADMIN
 }
 
+enum AnnouncementState {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum EventState {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+  ARCHIVED
+}
+
+enum ContentPriority {
+  NORMAL
+  IMPORTANT
+  URGENT
+}
+
 model User {
   id              String              @id @default(uuid())
   email           String              @unique
@@ -39,6 +59,18 @@ model User {
   eventRegistrations EventRegistration[]
   blocksMade      UserBlock[]         @relation("Blocker")
   blocksReceived  UserBlock[]         @relation("Blocked")
+  authoredReports UserReport[]        @relation("ReportAuthor")
+  reportedUsers   UserReport[]        @relation("ReportedUser")
+  auditEntries    AdministrativeAuditLog[]
+  notificationPreferences NotificationPreference?
+  connectPreference ConnectPreference?
+  reactions       ForumReaction[]
+  bookmarks       ForumBookmark[]
+  messageReceipts MessageReceipt[]
+  connectActionsSent ConnectionAction[] @relation("ConnectionActor")
+  connectActionsReceived ConnectionAction[] @relation("ConnectionTarget")
+  matchesA        Match[]              @relation("MatchUserA")
+  matchesB        Match[]              @relation("MatchUserB")
 }
 
 model UserProfile {
@@ -88,8 +120,16 @@ model Announcement {
   body        String
   imageUrl    String?
   pinned      Boolean  @default(false)
-  publishedAt DateTime @default(now())
+  priority    ContentPriority @default(NORMAL)
+  targetAudience String @default("ALL")
+  state       AnnouncementState @default(DRAFT)
+  scheduledAt DateTime?
+  publishedAt DateTime?
+  archivedAt  DateTime?
+  updatedAt   DateTime @updatedAt
   reads       AnnouncementRead[]
+  @@index([state, scheduledAt])
+  @@index([state, publishedAt])
 }
 
 model AnnouncementRead {
@@ -110,9 +150,23 @@ model Event {
   startsAt  DateTime
   endsAt    DateTime?
   capacity  Int?
+  registrationDeadline DateTime?
+  state     EventState @default(DRAFT)
+  cancelledAt DateTime?
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  categoryId String?
+  category EventCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   registrations EventRegistration[]
-  @@index([startsAt])
+  @@index([state, startsAt])
+  @@index([categoryId, startsAt])
+}
+
+model EventCategory {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  events    Event[]
 }
 
 model EventRegistration {
@@ -154,7 +208,39 @@ model Message {
   createdAt      DateTime     @default(now())
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender         User         @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receipts       MessageReceipt[]
+  attachments    MessageAttachment[]
   @@index([conversationId, createdAt])
+}
+
+model MessageReceipt {
+  id        String   @id @default(uuid())
+  messageId String
+  userId    String
+  deliveredAt DateTime?
+  readAt    DateTime?
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([messageId, userId])
+  @@index([userId, readAt])
+}
+
+model MessageAttachment {
+  id        String   @id @default(uuid())
+  messageId String
+  objectKey String
+  mimeType  String
+  sizeBytes Int
+  createdAt DateTime @default(now())
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+}
+
+model ForumCategory {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  posts     ForumPost[]
 }
 
 model ForumPost {
@@ -164,8 +250,16 @@ model ForumPost {
   body      String
   category  String
   createdAt DateTime @default(now())
+  deletedAt DateTime?
+  categoryId String?
+  forumCategory ForumCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
   comments  ForumComment[]
+  reactions ForumReaction[]
+  bookmarks ForumBookmark[]
+  reports   ForumReport[]
+  @@index([createdAt])
+  @@index([categoryId, createdAt])
 }
 
 model ForumComment {
@@ -178,13 +272,49 @@ model ForumComment {
   author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
 }
 
+model ForumReaction {
+  id        String   @id @default(uuid())
+  postId    String
+  userId    String
+  type      String
+  createdAt DateTime @default(now())
+  post      ForumPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([postId, userId, type])
+}
+
+model ForumBookmark {
+  id        String   @id @default(uuid())
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+  post      ForumPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([postId, userId])
+}
+
+model ForumReport {
+  id        String   @id @default(uuid())
+  postId    String
+  reporterId String
+  reason    String
+  status    String   @default("OPEN")
+  createdAt DateTime @default(now())
+  resolvedAt DateTime?
+  post      ForumPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  @@index([status, createdAt])
+}
+
 model ConnectionAction {
   id        String   @id @default(uuid())
   actorId   String
   targetId  String
   type      String
   createdAt DateTime @default(now())
+  actor     User     @relation("ConnectionActor", fields: [actorId], references: [id], onDelete: Cascade)
+  target    User     @relation("ConnectionTarget", fields: [targetId], references: [id], onDelete: Cascade)
   @@unique([actorId, targetId])
+  @@index([targetId, type])
 }
 
 model Match {
@@ -192,18 +322,73 @@ model Match {
   userAId   String
   userBId   String
   createdAt DateTime @default(now())
+  userA     User     @relation("MatchUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB     User     @relation("MatchUserB", fields: [userBId], references: [id], onDelete: Cascade)
   @@unique([userAId, userBId])
+}
+
+model ConnectPreference {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  isDiscoverable  Boolean  @default(false)
+  departments     String[]
+  academicYears   String[]
+  interests       String[]
+  goals           String[]
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Notification {
   id        String   @id @default(uuid())
   userId    String
+  sourceKey String?
   title     String
   body      String
   readAt    DateTime?
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries NotificationDelivery[]
+  @@unique([userId, sourceKey])
   @@index([userId, createdAt])
+}
+
+model NotificationPreference {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  messages  Boolean  @default(true)
+  forum     Boolean  @default(true)
+  announcements Boolean @default(true)
+  events    Boolean  @default(true)
+  connect   Boolean  @default(true)
+  quietHoursStart String?
+  quietHoursEnd String?
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model NotificationDelivery {
+  id             String   @id @default(uuid())
+  notificationId String
+  deviceTokenId  String?
+  status         String   @default("PENDING")
+  attempts       Int      @default(0)
+  lastError      String?
+  deliveredAt    DateTime?
+  createdAt      DateTime @default(now())
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  @@index([status, createdAt])
+}
+
+model UserReport {
+  id          String   @id @default(uuid())
+  reporterId  String
+  reportedUserId String
+  reason      String
+  status      String   @default("OPEN")
+  createdAt   DateTime @default(now())
+  resolvedAt  DateTime?
+  reporter    User     @relation("ReportAuthor", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedUser User    @relation("ReportedUser", fields: [reportedUserId], references: [id], onDelete: Cascade)
+  @@index([status, createdAt])
 }
 
 model UserBlock {
@@ -214,4 +399,31 @@ model UserBlock {
   blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
   blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
   @@unique([blockerId, blockedId])
+}
+
+model AdministrativeAuditLog {
+  id         String   @id @default(uuid())
+  actorId    String
+  action     String
+  entityType String
+  entityId   String
+  details    Json?
+  createdAt  DateTime @default(now())
+  actor      User     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId, createdAt])
+}
+
+model OutboxEvent {
+  id          String   @id @default(uuid())
+  eventType   String
+  aggregateId String
+  payload     Json
+  attempts    Int      @default(0)
+  availableAt DateTime @default(now())
+  lockedAt    DateTime?
+  processedAt DateTime?
+  lastError   String?
+  createdAt   DateTime @default(now())
+  @@index([processedAt, availableAt])
 }

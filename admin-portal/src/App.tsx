@@ -1,0 +1,359 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import './App.css';
+
+const apiBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001/api/v1').replace(/\/+$/, '');
+type Section = 'overview' | 'announcements' | 'events' | 'members' | 'moderation' | 'notifications';
+type Announcement = { id: string; title: string; body: string; imageUrl?: string; targetAudience: string; state: string; pinned: boolean; priority: string; publishedAt?: string };
+type EventItem = { id: string; title: string; description: string; venue?: string; startsAt: string; capacity?: number; categoryId?: string; state: string; _count: { registrations: number } };
+type EventCategory = { id: string; name: string; _count: { events: number } };
+type Member = { id: string; username: string; email: string; status: string; createdAt: string; profile?: { displayName: string; course?: string }; roles: { role: string }[] };
+
+const sections: { key: Section; label: string; icon: string }[] = [
+  { key: 'overview', label: 'Overview', icon: '⌂' },
+  { key: 'announcements', label: 'Announcements', icon: '▤' },
+  { key: 'events', label: 'Events', icon: '◷' },
+  { key: 'members', label: 'Members', icon: '♙' },
+  { key: 'moderation', label: 'Moderation', icon: '⚑' },
+  { key: 'notifications', label: 'Notifications', icon: '♢' },
+];
+
+function App() {
+  const [token, setToken] = useState('');
+  const [roles, setRoles] = useState<string[]>([]);
+  const [section, setSection] = useState<Section>('overview');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [dashboard, setDashboard] = useState<Record<string, number> | null>(null);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [events, setEvents] = useState<EventItem[]>([]);
+  const [categories, setCategories] = useState<EventCategory[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [reports, setReports] = useState<{ users: any[]; posts: any[] }>({ users: [], posts: [] });
+  const [announcementForm, setAnnouncementForm] = useState({ title: '', body: '', imageUrl: '', priority: 'NORMAL', targetAudience: 'ALL', scheduledAt: '' });
+  const [editingAnnouncementId, setEditingAnnouncementId] = useState('');
+  const [eventForm, setEventForm] = useState({ title: '', description: '', venue: '', startsAt: '', capacity: '', categoryId: '' });
+  const [editingEventId, setEditingEventId] = useState('');
+  const [categoryName, setCategoryName] = useState('');
+  const [broadcastForm, setBroadcastForm] = useState({ title: '', body: '', audience: 'ALL' });
+
+  const request = useCallback(async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
+    const response = await fetch(`${apiBase}${path}`, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...init.headers,
+      },
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      if (response.status === 401) setToken('');
+      const message = payload?.message;
+      throw new Error(Array.isArray(message) ? message.join(', ') : message || `Request failed (${response.status})`);
+    }
+    return payload as T;
+  }, [token]);
+
+  const loadSection = useCallback(async (next = section) => {
+    if (!token) return;
+    setError('');
+    try {
+      if (next === 'overview') setDashboard(await request('/admin/dashboard'));
+      if (next === 'announcements') setAnnouncements(await request('/admin/announcements'));
+      if (next === 'events') {
+        const [eventRows, categoryRows] = await Promise.all([
+          request<EventItem[]>('/admin/events'),
+          request<EventCategory[]>('/admin/event-categories'),
+        ]);
+        setEvents(eventRows);
+        setCategories(categoryRows);
+      }
+      if (next === 'members') setMembers(await request('/admin/users'));
+      if (next === 'moderation') setReports(await request('/admin/reports'));
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Unable to load this section.');
+    }
+  }, [request, section, token]);
+
+  // Loading this view synchronizes the UI with the authenticated API.
+  // oxlint-disable-next-line react/set-state-in-effect
+  useEffect(() => { void loadSection(); }, [loadSection]);
+
+  async function submit(event: FormEvent, action: () => Promise<unknown>) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try { await action(); }
+    catch (issue) { setError(issue instanceof Error ? issue.message : 'Action failed.'); }
+    finally { setBusy(false); }
+  }
+
+  async function login(event: FormEvent) {
+    await submit(event, async () => {
+      const response = await fetch(`${apiBase}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body?.message || `Sign in failed (${response.status})`);
+      if (!body.roles?.some((role: string) => ['ADMIN', 'SUPER_ADMIN'].includes(role))) {
+        throw new Error('This account does not have administration access.');
+      }
+      setRoles(body.roles);
+      setToken(body.accessToken);
+      setPassword('');
+    });
+  }
+
+  async function createAnnouncement(event: FormEvent) {
+    await submit(event, async () => {
+      const { scheduledAt, ...content } = announcementForm;
+      const item = await request<Announcement & { id: string }>(
+        editingAnnouncementId ? `/admin/announcements/${editingAnnouncementId}` : '/admin/announcements',
+        { method: editingAnnouncementId ? 'PATCH' : 'POST', body: JSON.stringify(content) },
+      );
+      if (scheduledAt && !editingAnnouncementId) {
+        await request(`/admin/announcements/${item.id}/publish`, {
+          method: 'POST',
+          body: JSON.stringify({ scheduledAt: new Date(scheduledAt).toISOString() }),
+        });
+      }
+      setAnnouncementForm({ title: '', body: '', imageUrl: '', priority: 'NORMAL', targetAudience: 'ALL', scheduledAt: '' });
+      setEditingAnnouncementId('');
+      await loadSection('announcements');
+    });
+  }
+
+  async function createEvent(event: FormEvent) {
+    await submit(event, async () => {
+      await request(editingEventId ? `/admin/events/${editingEventId}` : '/admin/events', {
+        method: editingEventId ? 'PATCH' : 'POST',
+        body: JSON.stringify({
+          ...eventForm,
+          startsAt: new Date(eventForm.startsAt).toISOString(),
+          capacity: eventForm.capacity ? Number(eventForm.capacity) : undefined,
+          categoryId: eventForm.categoryId || undefined,
+        }),
+      });
+      setEventForm({ title: '', description: '', venue: '', startsAt: '', capacity: '', categoryId: '' });
+      setEditingEventId('');
+      await loadSection('events');
+    });
+  }
+
+  async function action(path: string, method = 'POST', body?: unknown) {
+    setError('');
+    try {
+      await request(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
+      await loadSection();
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Action failed.');
+    }
+  }
+
+  if (!token) {
+    return (
+      <main className="login-shell">
+        <form className="login-card" onSubmit={login}>
+          <div className="brand-mark">E</div>
+          <p className="eyebrow">EKUSA ADMINISTRATION</p>
+          <h1>Welcome back</h1>
+          <p className="muted">Sign in with an authorised EKUSA administrator account.</p>
+          {error && <div className="notice error">{error}</div>}
+          <label>Email address<input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
+          <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
+          <button className="primary full" disabled={busy}>{busy ? 'Signing in…' : 'Sign in securely'}</button>
+          <p className="fine-print">Access is controlled by backend-assigned roles. Portal state cannot grant administrator access.</p>
+        </form>
+      </main>
+    );
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand"><div className="brand-mark small">E</div><div><b>EKUSA</b><span>Admin portal</span></div></div>
+        <div className="nav-caption">WORKSPACE</div>
+        <nav>
+          {sections.map(item => (
+            <button key={item.key} className={`nav-item ${section === item.key ? 'selected' : ''}`} onClick={() => setSection(item.key)}>
+              <span className="nav-icon">{item.icon}</span>{item.label}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="admin-chip"><span className="online-dot" /><span><b>Administrator</b><small>Protected workspace</small></span></div>
+          <button className="nav-item signout" onClick={() => { setToken(''); setRoles([]); setDashboard(null); }}>↪ <span>Sign out</span></button>
+        </div>
+      </aside>
+
+      <main className="main-area">
+        <header className="topbar">
+          <div><p className="eyebrow">EKUSA / ADMIN</p><h1>{sections.find(s => s.key === section)?.label}</h1></div>
+          <div className="topbar-right"><span className="secure-label"><span className="online-dot" /> Connected to API</span><button className="avatar">EK</button></div>
+        </header>
+        <section className="content">
+          {error && <div className="notice error">{error}</div>}
+          {section === 'overview' && <Overview data={dashboard} />}
+          {section === 'announcements' && (
+            <>
+              <div className="page-intro"><div><h2>Official announcements</h2><p>Create and publish updates for the student community.</p></div></div>
+              <form className="panel compose" onSubmit={createAnnouncement}>
+                <h3>{editingAnnouncementId ? 'Edit announcement' : 'Create announcement'}</h3>
+                <div className="form-grid">
+                  <label className="wide">Title<input value={announcementForm.title} maxLength={160} onChange={e => setAnnouncementForm({ ...announcementForm, title: e.target.value })} required /></label>
+                  <label>Priority<select value={announcementForm.priority} onChange={e => setAnnouncementForm({ ...announcementForm, priority: e.target.value })}><option>NORMAL</option><option>IMPORTANT</option><option>URGENT</option></select></label>
+                  <label>Audience<select value={announcementForm.targetAudience} onChange={e => setAnnouncementForm({ ...announcementForm, targetAudience: e.target.value })}><option value="ALL">All verified members</option><option value="STUDENT">Students</option><option value="MODERATOR">Moderators</option><option value="ADMIN">Administrators</option></select></label>
+                  <label className="wide">Image URL (optional)<input type="url" value={announcementForm.imageUrl} onChange={e => setAnnouncementForm({ ...announcementForm, imageUrl: e.target.value })} /></label>
+                  <label className="wide">Message<textarea rows={4} value={announcementForm.body} onChange={e => setAnnouncementForm({ ...announcementForm, body: e.target.value })} required /></label>
+                  {!editingAnnouncementId && <label>Schedule publication (optional)<input type="datetime-local" value={announcementForm.scheduledAt} onChange={e => setAnnouncementForm({ ...announcementForm, scheduledAt: e.target.value })} /></label>}
+                </div>
+                <button className="primary" disabled={busy}>{editingAnnouncementId ? 'Save changes' : announcementForm.scheduledAt ? 'Schedule announcement' : 'Save draft'}</button>
+                {editingAnnouncementId && <button type="button" className="subtle cancel-edit" onClick={() => {
+                  setEditingAnnouncementId('');
+                  setAnnouncementForm({ title: '', body: '', imageUrl: '', priority: 'NORMAL', targetAudience: 'ALL', scheduledAt: '' });
+                }}>Cancel</button>}
+              </form>
+              <div className="panel"><div className="panel-heading"><h3>Recent announcements</h3><button className="subtle" onClick={() => void loadSection()}>Refresh</button></div>
+                <div className="table-wrap"><table><thead><tr><th>Title</th><th>Priority</th><th>Status</th><th>Published</th><th>Actions</th></tr></thead><tbody>
+                  {announcements.map(item => <tr key={item.id}><td><b>{item.title}</b><small>{item.pinned ? 'Pinned' : ' '}</small></td><td>{item.priority}</td><td><Status value={item.state} /></td><td>{item.publishedAt ? new Date(item.publishedAt).toLocaleDateString() : '—'}</td><td className="actions">
+                    {item.state !== 'ARCHIVED' && <button className="tiny" onClick={() => {
+                      setEditingAnnouncementId(item.id);
+                      setAnnouncementForm({ title: item.title, body: item.body, imageUrl: item.imageUrl || '', priority: item.priority, targetAudience: item.targetAudience || 'ALL', scheduledAt: '' });
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}>Edit</button>}
+                    {item.state !== 'PUBLISHED' && item.state !== 'ARCHIVED' && <button className="tiny primary" onClick={() => void action(`/admin/announcements/${item.id}/publish`)}>Publish</button>}
+                    {!item.pinned && item.state !== 'ARCHIVED' && <button className="tiny" onClick={() => void action(`/admin/announcements/${item.id}`, 'PATCH', { pinned: true })}>Pin</button>}
+                    {item.pinned && item.state !== 'ARCHIVED' && <button className="tiny" onClick={() => void action(`/admin/announcements/${item.id}`, 'PATCH', { pinned: false })}>Unpin</button>}
+                    {item.state !== 'ARCHIVED' && <button className="tiny" onClick={() => void action(`/admin/announcements/${item.id}/archive`)}>Archive</button>}
+                    {item.state === 'DRAFT' && <button className="tiny danger-button" onClick={() => void action(`/admin/announcements/${item.id}`, 'DELETE')}>Delete</button>}
+                  </td></tr>)}
+                  {!announcements.length && <EmptyRow colSpan={5} text="No announcements found." />}
+                </tbody></table></div>
+              </div>
+            </>
+          )}
+          {section === 'events' && (
+            <>
+              <div className="page-intro"><div><h2>Events</h2><p>Publish campus events and manage registration.</p></div></div>
+              <form className="panel compose" onSubmit={createEvent}>
+                <h3>{editingEventId ? 'Edit event' : 'Create event'}</h3>
+                <div className="form-grid">
+                  <label>Event title<input value={eventForm.title} onChange={e => setEventForm({ ...eventForm, title: e.target.value })} required /></label>
+                  <label>Venue<input value={eventForm.venue} onChange={e => setEventForm({ ...eventForm, venue: e.target.value })} /></label>
+                  <label>Starts at<input type="datetime-local" value={eventForm.startsAt} onChange={e => setEventForm({ ...eventForm, startsAt: e.target.value })} required /></label>
+                  <label>Capacity<input type="number" min="1" value={eventForm.capacity} onChange={e => setEventForm({ ...eventForm, capacity: e.target.value })} /></label>
+                  <label>Category<select value={eventForm.categoryId} onChange={e => setEventForm({ ...eventForm, categoryId: e.target.value })}><option value="">No category</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+                  <label className="wide">Description<textarea rows={3} value={eventForm.description} onChange={e => setEventForm({ ...eventForm, description: e.target.value })} required /></label>
+                </div>
+                <button className="primary" disabled={busy}>{editingEventId ? 'Save event changes' : 'Save event draft'}</button>
+                {editingEventId && <button type="button" className="subtle cancel-edit" onClick={() => {
+                  setEditingEventId('');
+                  setEventForm({ title: '', description: '', venue: '', startsAt: '', capacity: '', categoryId: '' });
+                }}>Cancel</button>}
+              </form>
+              <form className="panel compose" onSubmit={(event) => submit(event, async () => {
+                await request('/admin/event-categories', { method: 'POST', body: JSON.stringify({ name: categoryName }) });
+                setCategoryName('');
+                await loadSection('events');
+              })}>
+                <div className="panel-heading"><div><h3>Event categories</h3><p>Manage the categories used to organize events.</p></div></div>
+                <div className="category-list">
+                  {categories.map(category => <div className="category-chip" key={category.id}>
+                    <span>{category.name} <small>{category._count.events} events</small></span>
+                    <button type="button" className="category-remove" onClick={() => void action(`/admin/event-categories/${category.id}`, 'DELETE')} aria-label={`Delete ${category.name}`}>×</button>
+                  </div>)}
+                  {!categories.length && <span className="muted">No categories yet.</span>}
+                </div>
+                <div className="category-add"><input value={categoryName} onChange={e => setCategoryName(e.target.value)} placeholder="New category name" required /><button className="primary" disabled={busy}>Add category</button></div>
+              </form>
+              <div className="panel"><div className="panel-heading"><h3>Event schedule</h3><button className="subtle" onClick={() => void loadSection()}>Refresh</button></div>
+                <div className="table-wrap"><table><thead><tr><th>Event</th><th>Date</th><th>Venue</th><th>Registered</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+                  {events.map(item => <tr key={item.id}><td><b>{item.title}</b></td><td>{new Date(item.startsAt).toLocaleString()}</td><td>{item.venue || '—'}</td><td>{item._count?.registrations ?? 0}</td><td><Status value={item.state} /></td><td className="actions">
+                    {item.state !== 'CANCELLED' && item.state !== 'ARCHIVED' && <button className="tiny" onClick={() => void request<EventItem>(`/admin/events/${item.id}`).then(full => {
+                      setEditingEventId(item.id);
+                      setEventForm({
+                        title: full.title,
+                        description: full.description,
+                        venue: full.venue || '',
+                        startsAt: new Date(full.startsAt).toISOString().slice(0, 16),
+                        capacity: full.capacity ? String(full.capacity) : '',
+                        categoryId: full.categoryId || '',
+                      });
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }).catch(issue => setError(issue instanceof Error ? issue.message : 'Unable to load event.'))}>Edit</button>}
+                    {item.state === 'DRAFT' && <button className="tiny primary" onClick={() => void action(`/admin/events/${item.id}/state`, 'PATCH', { state: 'PUBLISHED' })}>Publish</button>}
+                    {item.state === 'PUBLISHED' && <button className="tiny danger-button" onClick={() => void action(`/admin/events/${item.id}/state`, 'PATCH', { state: 'CANCELLED' })}>Cancel</button>}
+                    <button className="tiny" onClick={() => void request<any[]>(`/admin/events/${item.id}/registrations`).then(rows => alert(`${rows.length} event registrations`)).catch(e => setError(e.message))}>Registrations</button>
+                  </td></tr>)}
+                  {!events.length && <EmptyRow colSpan={6} text="No events found." />}
+                </tbody></table></div>
+              </div>
+            </>
+          )}
+          {section === 'members' && <div className="panel"><div className="panel-heading"><div><h3>Members</h3><p>Verify membership and manage account status.</p></div><button className="subtle" onClick={() => void loadSection()}>Refresh</button></div>
+            <div className="table-wrap"><table><thead><tr><th>Student</th><th>Username</th><th>Course</th><th>Roles</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+              {members.map(item => <tr key={item.id}><td><b>{item.profile?.displayName || item.email}</b><small>{item.email}</small></td><td>@{item.username}</td><td>{item.profile?.course || '—'}</td><td>{item.roles.map(r => r.role).join(', ')}</td><td><Status value={item.status} /></td><td className="actions">
+                {item.status === 'PENDING' && <button className="tiny primary" onClick={() => void action(`/admin/users/${item.id}/membership`, 'PATCH', { status: 'VERIFIED' })}>Verify</button>}
+                {item.status !== 'SUSPENDED' && <button className="tiny danger-button" onClick={() => void action(`/admin/users/${item.id}/membership`, 'PATCH', { status: 'SUSPENDED' })}>Suspend</button>}
+                {item.status === 'SUSPENDED' && <button className="tiny" onClick={() => void action(`/admin/users/${item.id}/membership`, 'PATCH', { status: 'VERIFIED' })}>Reinstate</button>}
+                {roles.includes('SUPER_ADMIN') && !item.roles.some(role => role.role === 'ADMIN') && <button className="tiny" onClick={() => void action(`/admin/users/${item.id}/roles`, 'POST', { role: 'ADMIN' })}>Make admin</button>}
+                {roles.includes('SUPER_ADMIN') && item.roles.some(role => role.role === 'ADMIN') && <button className="tiny danger-button" onClick={() => void action(`/admin/users/${item.id}/roles/ADMIN`, 'DELETE')}>Remove admin</button>}
+              </td></tr>)}
+              {!members.length && <EmptyRow colSpan={6} text="No members found." />}
+            </tbody></table></div>
+          </div>}
+          {section === 'moderation' && <div className="panel"><div className="panel-heading"><div><h3>Open reports</h3><p>Review student and forum reports.</p></div><button className="subtle" onClick={() => void loadSection()}>Refresh</button></div>
+            <div className="report-list">
+              {reports.users.map(report => <article className="report" key={report.id}><div><Status value="USER REPORT" /><h4>@{report.reportedUser.username}</h4><p>{report.reason}</p><small>Reported by @{report.reporter.username} · {new Date(report.createdAt).toLocaleString()}</small></div><button className="tiny primary" onClick={() => void action(`/admin/reports/user/${report.id}/resolve`)}>Resolve</button></article>)}
+              {reports.posts.map(report => <article className="report" key={report.id}><div><Status value="FORUM REPORT" /><h4>{report.post.title}</h4><p>{report.reason}</p><small>{report.post.body}</small></div><div className="actions"><button className="tiny danger-button" onClick={() => void action(`/admin/forum/posts/${report.post.id}/remove`)}>Remove post</button><button className="tiny primary" onClick={() => void action(`/admin/reports/post/${report.id}/resolve`)}>Resolve</button></div></article>)}
+              {!reports.users.length && !reports.posts.length && <p className="empty">No open reports. You’re all caught up.</p>}
+            </div>
+          </div>}
+          {section === 'notifications' && <form className="panel compose" onSubmit={(event) => submit(event, async () => {
+            const result = await request<{ queued: number }>('/admin/notifications/broadcast', { method: 'POST', body: JSON.stringify(broadcastForm) });
+            alert(`Created ${result.queued} in-app notifications.`);
+            setBroadcastForm({ title: '', body: '', audience: 'ALL' });
+          })}>
+            <h3>Administrative broadcast</h3><p className="muted">Creates persistent in-app notifications for verified members. Device push delivery is not enabled yet.</p>
+            <div className="form-grid">
+              <label>Title<input maxLength={120} value={broadcastForm.title} onChange={e => setBroadcastForm({ ...broadcastForm, title: e.target.value })} required /></label>
+              <label>Audience<select value={broadcastForm.audience} onChange={e => setBroadcastForm({ ...broadcastForm, audience: e.target.value })}><option value="ALL">All verified members</option><option value="ADMIN">Administrators</option><option value="MODERATOR">Moderators</option></select></label>
+              <label className="wide">Message<textarea rows={4} maxLength={1000} value={broadcastForm.body} onChange={e => setBroadcastForm({ ...broadcastForm, body: e.target.value })} required /></label>
+            </div>
+            <button className="primary" disabled={busy}>Create broadcast</button>
+          </form>}
+        </section>
+      </main>
+    </div>
+  );
+}
+
+function Overview({ data }: { data: Record<string, number> | null }) {
+  const cards = [
+    ['Members', data?.members, '♙'],
+    ['Pending verification', data?.pendingMemberships, '◷'],
+    ['Published announcements', data?.publishedAnnouncements, '▤'],
+    ['Upcoming events', data?.upcomingEvents, '✦'],
+    ['Open reports', data?.openReports, '⚑'],
+  ];
+  return <><div className="page-intro"><div><h2>Good to see you</h2><p>Here’s the current EKUSA community snapshot.</p></div><span className="live-pill"><span className="online-dot" /> LIVE</span></div>
+    <div className="stats-grid">{cards.map(([label, value, icon]) => <article className="stat-card" key={String(label)}><div className="stat-top"><span>{label}</span><b>{icon}</b></div><strong>{value ?? '—'}</strong><small>Live from EKUSA API</small></article>)}</div>
+    <div className="welcome-panel"><div><span className="eyebrow">EKUSA ADMINISTRATION</span><h2>Growing Into Greatness as a Team.</h2><p>Use the sidebar to publish updates, manage events, verify members and review reports.</p></div><div className="welcome-symbol">✦</div></div>
+  </>;
+}
+
+function Status({ value }: { value: string }) {
+  const className = value.toLowerCase().replaceAll('_', '-');
+  return <span className={`status ${className}`}>{value.replaceAll('_', ' ')}</span>;
+}
+
+function EmptyRow({ colSpan, text }: { colSpan: number; text: string }) {
+  return <tr><td className="empty-cell" colSpan={colSpan}>{text}</td></tr>;
+}
+
+export default App;

@@ -12,6 +12,6 @@ export class AppController {
 
   @Get('health')
   health() {
-    return { status: 'ok', service: 'ekusa-api', timestamp: new Date().toISOString() };
+    return this.appService.health();
   }
 }

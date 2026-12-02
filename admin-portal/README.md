@@ -1,0 +1,35 @@
+# EKUSA Admin Portal
+
+The portal is a React/TypeScript web client for the EKUSA NestJS API. Admin
+permissions are enforced by the API using backend-assigned roles; changing
+client state cannot grant access.
+
+## Run locally or in Codespaces
+
+1. Start the API and apply its PostgreSQL migrations.
+2. Copy `.env.example` to `.env.local` and set `VITE_API_BASE_URL` to the API
+   URL ending in `/api/v1`.
+3. Add the portal's exact browser origin to the API's `CORS_ORIGIN`.
+4. Run:
+
+   ```bash
+   npm ci
+   npm run dev
+   ```
+
+Vite listens on `0.0.0.0:5173`, suitable for Codespaces port forwarding.
+Keep the portal and API ports Private for routine testing.
+
+## Implemented functions
+
+- Admin sign-in and live dashboard counts.
+- Announcement drafting, editing, pinning, scheduling, publishing and archiving.
+- Event create/edit, categories, publish/cancel and registration lists.
+- Member verification, suspension and reinstatement.
+- Super-admin role assignment.
+- Open user/forum report review and moderation.
+- Persistent in-app administrative broadcasts.
+
+Access tokens stay in portal memory rather than browser local storage. Push
+delivery, full audit-log exploration, and some moderation functions remain
+under development.

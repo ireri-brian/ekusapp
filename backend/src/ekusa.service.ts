@@ -1,41 +1,240 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { EventState, MembershipStatus, Prisma } from '@prisma/client';
+import { PrismaService } from './prisma.service';
 
 @Injectable()
 export class EkusaService {
-  private readonly announcementRows = [
-    { id: 'ann-1', title: 'EKUSA General Meeting', body: 'Join the EKUSA executive team for a community briefing and open discussion.', publishedAt: new Date().toISOString() },
-  ];
-  private readonly eventRows = [
-    { id: 'evt-1', title: 'Innovation Showcase', venue: 'Chandaria Hall', startsAt: new Date(Date.now() + 86400000 * 7).toISOString(), capacity: 250 },
-  ];
-  private readonly conversationRows = [
-    { id: 'conv-1', name: 'Brian Mwangi', preview: 'See you at the showcase!', unread: 2 },
-  ];
-  private readonly forumRows = [
-    { id: 'post-1', title: 'Project partner search', body: 'Looking for teammates for the innovation challenge.', category: 'Technology' },
-  ];
+  constructor(private readonly prisma: PrismaService) {}
 
-  health() {
-    return { status: 'ok', database: process.env.DATABASE_URL ? 'configured' : 'not-configured', timestamp: new Date().toISOString() };
+  async home() {
+    const [announcements, events, discussions] = await Promise.all([
+      this.announcementFeed(4),
+      this.eventFeed(8),
+      this.forumFeed(4),
+    ]);
+    return { announcements, events, discussions };
   }
-  home() {
-    return { announcements: this.announcementRows, events: this.eventRows, discussions: this.forumRows };
+
+  announcementFeed(take = 25) {
+    return this.prisma.announcement.findMany({
+      where: { state: 'PUBLISHED', publishedAt: { lte: new Date() } },
+      orderBy: [{ pinned: 'desc' }, { publishedAt: 'desc' }],
+      take,
+    });
   }
-  announcements() { return this.announcementRows; }
-  events() { return this.eventRows; }
-  conversations() { return this.conversationRows; }
-  forum() { return this.forumRows; }
-  discover() {
-    return [
-      { id: 'student-1', name: 'Brian Mwangi', department: 'Information Technology', year: 'Year 3' },
-      { id: 'student-2', name: 'Faith Wanjiku', department: 'Civil Engineering', year: 'Year 2' },
-    ];
+
+  eventFeed(take = 50) {
+    return this.prisma.event.findMany({
+      where: { state: EventState.PUBLISHED },
+      include: { category: true, _count: { select: { registrations: true } } },
+      orderBy: { startsAt: 'asc' },
+      take,
+    });
   }
-  registerEvent(id: string) { return { eventId: id, status: 'registered' }; }
-  sendMessage(body: { conversationId: string; text: string }) {
-    return { id: `msg-${Date.now()}`, ...body, status: 'sent', sentAt: new Date().toISOString() };
+
+  forumFeed(take = 25) {
+    return this.prisma.forumPost.findMany({
+      where: { deletedAt: null },
+      include: {
+        author: { select: { id: true, username: true, profile: { select: { displayName: true, avatarUrl: true } } } },
+        forumCategory: true,
+        _count: { select: { comments: true, reactions: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take,
+    });
   }
-  connectAction(id: string, type: 'like' | 'pass') {
-    return { id: `action-${Date.now()}`, profileId: id, type, matched: false };
+
+  async conversations(userId: string) {
+    const rows = await this.prisma.conversation.findMany({
+      where: { members: { some: { userId } } },
+      include: {
+        members: {
+          include: { user: { select: { id: true, username: true, profile: { select: { displayName: true, avatarUrl: true } } } } },
+        },
+        messages: {
+          where: { deletedAt: null },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { id: true, senderId: true, text: true, createdAt: true },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    return rows.map(({ members, messages, ...conversation }) => ({
+      ...conversation,
+      participants: members.map(({ user }) => user),
+      lastMessage: messages[0] || null,
+    }));
+  }
+
+  async openConversation(userId: string, targetId: string) {
+    if (userId === targetId) throw new ConflictException('You cannot start a conversation with yourself.');
+    const target = await this.prisma.user.findFirst({
+      where: { id: targetId, status: MembershipStatus.VERIFIED },
+      select: { id: true },
+    });
+    if (!target) throw new NotFoundException('Student account is unavailable.');
+    const blocked = await this.prisma.userBlock.findFirst({
+      where: {
+        OR: [
+          { blockerId: userId, blockedId: targetId },
+          { blockerId: targetId, blockedId: userId },
+        ],
+      },
+      select: { id: true },
+    });
+    if (blocked) throw new ForbiddenException('You cannot start a conversation with this student.');
+
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.conversation.findFirst({
+        where: {
+          isGroup: false,
+          AND: [
+            { members: { some: { userId } } },
+            { members: { some: { userId: targetId } } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (existing) return existing;
+      return tx.conversation.create({
+        data: {
+          members: { create: [{ userId }, { userId: targetId }] },
+        },
+        select: { id: true },
+      });
+    });
+  }
+
+  async conversationMessages(userId: string, conversationId: string, cursor?: string) {
+    const membership = await this.prisma.conversationMember.findUnique({
+      where: { conversationId_userId: { conversationId, userId } },
+      select: { id: true },
+    });
+    if (!membership) throw new ForbiddenException('You are not a member of this conversation.');
+    return this.prisma.message.findMany({
+      where: { conversationId, deletedAt: null },
+      include: { sender: { select: { id: true, username: true, profile: { select: { displayName: true, avatarUrl: true } } } }, receipts: true, attachments: true },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+  }
+
+  async connectDiscover(userId: string, take = 25) {
+    return this.prisma.user.findMany({
+      where: {
+        id: { not: userId },
+        status: MembershipStatus.VERIFIED,
+        profile: { isDiscoverable: true },
+        connectPreference: { isDiscoverable: true },
+        connectActionsReceived: { none: { actorId: userId } },
+        connectActionsSent: { none: { targetId: userId } },
+        blocksMade: { none: { blockedId: userId } },
+        blocksReceived: { none: { blockerId: userId } },
+      },
+      select: {
+        id: true,
+        profile: { select: { displayName: true, course: true, academicYear: true, bio: true, avatarUrl: true, interests: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take,
+    });
+  }
+
+  async registerEvent(eventId: string, userId: string) {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "Event" WHERE "id" = ${eventId} FOR UPDATE`;
+        const event = await tx.event.findUnique({ where: { id: eventId } });
+        if (!event || event.state !== EventState.PUBLISHED) throw new NotFoundException('Event is not available for registration.');
+        if (event.registrationDeadline && event.registrationDeadline < new Date()) {
+          throw new ConflictException('Registration for this event has closed.');
+        }
+        const current = await tx.eventRegistration.count({ where: { eventId, status: 'REGISTERED' } });
+        if (event.capacity !== null && current >= event.capacity) throw new ConflictException('This event has reached capacity.');
+        return tx.eventRegistration.create({ data: { eventId, userId } });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('You are already registered for this event.');
+      }
+      throw error;
+    }
+  }
+
+  async sendMessage(userId: string, conversationId: string, text: string) {
+    const membership = await this.prisma.conversationMember.findUnique({
+      where: { conversationId_userId: { conversationId, userId } },
+    });
+    if (!membership) throw new ForbiddenException('You are not a member of this conversation.');
+    const message = await this.prisma.message.create({
+      data: { conversationId, senderId: userId, text },
+      include: { sender: { select: { id: true, username: true, profile: { select: { displayName: true, avatarUrl: true } } } } },
+    });
+    const recipients = await this.prisma.conversationMember.findMany({
+      where: { conversationId, userId: { not: userId } },
+      select: { userId: true },
+    });
+    if (recipients.length) {
+      await this.prisma.messageReceipt.createMany({
+        data: recipients.map(({ userId: recipientId }) => ({ messageId: message.id, userId: recipientId })),
+      });
+    }
+    return message;
+  }
+
+  async connectAction(userId: string, targetId: string, type: 'like' | 'pass') {
+    if (userId === targetId) throw new ConflictException('You cannot connect with your own profile.');
+    return this.prisma.$transaction(async (tx) => {
+      const target = await tx.user.findFirst({
+        where: {
+          id: targetId,
+          status: MembershipStatus.VERIFIED,
+          profile: { isDiscoverable: true },
+          connectPreference: { isDiscoverable: true },
+        },
+        select: { id: true },
+      });
+      if (!target) throw new NotFoundException('Student profile is unavailable.');
+      const blocked = await tx.userBlock.findFirst({
+        where: {
+          OR: [
+            { blockerId: userId, blockedId: targetId },
+            { blockerId: targetId, blockedId: userId },
+          ],
+        },
+        select: { id: true },
+      });
+      if (blocked) throw new ForbiddenException('This profile is not available.');
+
+      await tx.connectionAction.upsert({
+        where: { actorId_targetId: { actorId: userId, targetId } },
+        create: { actorId: userId, targetId, type },
+        update: { type, createdAt: new Date() },
+      });
+      if (type !== 'like') return { matched: false };
+
+      const mutual = await tx.connectionAction.findFirst({
+        where: { actorId: targetId, targetId: userId, type: 'like' },
+      });
+      if (!mutual) return { matched: false };
+
+      const [userAId, userBId] = [userId, targetId].sort();
+      const match = await tx.match.upsert({
+        where: { userAId_userBId: { userAId, userBId } },
+        create: { userAId, userBId },
+        update: {},
+      });
+      await tx.notification.create({
+        data: { userId, title: 'It’s a match!', body: 'You and another EKUSA student are interested in connecting.' },
+      });
+      await tx.notification.create({
+        data: { userId: targetId, title: 'It’s a match!', body: 'You and another EKUSA student are interested in connecting.' },
+      });
+      return { matched: true, matchId: match.id };
+    });
   }
 }
