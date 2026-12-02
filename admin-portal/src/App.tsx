@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import './App.css';
 
-const apiBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001/api/v1').replace(/\/+$/, '');
+const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/+$/, '');
 type Section = 'overview' | 'announcements' | 'events' | 'members' | 'moderation' | 'notifications';
 type Announcement = { id: string; title: string; body: string; imageUrl?: string; targetAudience: string; state: string; pinned: boolean; priority: string; publishedAt?: string };
 type EventItem = { id: string; title: string; description: string; venue?: string; startsAt: string; capacity?: number; categoryId?: string; state: string; _count: { registrations: number } };

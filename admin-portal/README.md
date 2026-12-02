@@ -7,10 +7,11 @@ client state cannot grant access.
 ## Run locally or in Codespaces
 
 1. Start the API and apply its PostgreSQL migrations.
-2. Copy `.env.example` to `.env.local` and set `VITE_API_BASE_URL` to the API
-   URL ending in `/api/v1`.
-3. Add the portal's exact browser origin to the API's `CORS_ORIGIN`.
-4. Run:
+2. Copy `.env.example` to `.env.local`. Leave `VITE_API_BASE_URL` empty for
+   local/Codespaces development; Vite proxies `/api` requests to the API on
+   port `3001`. For a production build, set it to the deployed API URL ending
+   in `/api/v1`.
+3. Run:
 
    ```bash
    npm ci
@@ -18,7 +19,8 @@ client state cannot grant access.
    ```
 
 Vite listens on `0.0.0.0:5173`, suitable for Codespaces port forwarding.
-Keep the portal and API ports Private for routine testing.
+The browser uses the Vite proxy, so it does not need to access the API port
+directly. Keep the portal and API ports Private for routine testing.
 
 ## Implemented functions
 
