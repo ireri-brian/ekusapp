@@ -1,0 +1,1572 @@
+# EKUSA MOBILE APPLICATION
+## Complete Product, UI/UX, Backend and Infrastructure Development Specification
+
+You are the lead software architect, senior React Native developer, backend engineer, database designer and UI/UX designer responsible for building the official EKUSA mobile application.
+
+Build a complete, production-ready mobile application for the Embu Kimathi University Student Association (EKUSA).
+
+This is not a prototype, visual demonstration or collection of disconnected screens. It must be a fully functional student community platform with real authentication, persistent data, real-time communication, event management, student networking, push notifications and integration with the EKUSA administration portal.
+
+The application should be visually exceptional, technically reliable, easy to maintain and straightforward to debug.
+
+The previous implementation suffered from unnecessary complexity and difficult debugging. Avoid repeating those mistakes. Prioritise a clean architecture, predictable data flow, modular development and thoroughly tested functionality.
+
+---
+
+# 1. PRODUCT VISION
+
+EKUSA should become the central digital meeting place for students associated with Dedan Kimathi University of Technology.
+
+The application should bring together:
+
+- Official EKUSA communication.
+- Student-to-student messaging.
+- A central student discussion forum.
+- Association announcements.
+- Upcoming events and activities.
+- Student profiles.
+- Networking and discovering other students.
+- Community participation and engagement.
+- Administrative communication and updates.
+
+The experience should feel like a modern social networking application designed specifically for a university community.
+
+It should not look like a conventional university management system.
+
+# 2. TECHNOLOGY STACK AND ARCHITECTURE
+
+Use the following preferred technologies.
+
+## Mobile application
+- React Native.
+- Expo.
+- TypeScript.
+- Expo Router or a well-structured React Navigation implementation.
+- React Query/TanStack Query for server-state management.
+- Zustand for lightweight application state where appropriate.
+- Socket.IO client for real-time communication.
+- Expo Notifications for notification permissions and device notification integration.
+- Secure credential storage using an appropriate secure-storage library.
+
+Use currently supported and mutually compatible package versions. Verify library compatibility before installing dependencies.
+
+## Backend
+- Node.js.
+- NestJS.
+- TypeScript.
+- REST API.
+- Socket.IO.
+- Prisma ORM.
+- Redis hosted directly on the VPS where required.
+- BullMQ for background processing and scheduled jobs where appropriate.
+
+Use a modular monolithic backend rather than unnecessary microservices.
+
+## Database
+Use Supabase PostgreSQL exclusively as the external relational database provider.
+
+Important restrictions:
+- Do not use Supabase Authentication.
+- Do not use Supabase Realtime.
+- Do not use Supabase Edge Functions.
+- Do not use Supabase Storage.
+- Do not build application business logic around Supabase client SDKs.
+- Do not expose database credentials to the mobile application.
+
+All database access must happen through the VPS backend using Prisma.
+
+## File storage
+Use external S3-compatible object storage for profile pictures, event images and supported message attachments.
+
+The backend should generate secure presigned upload and download URLs.
+
+Do not store media binaries inside PostgreSQL.
+
+Do not expose storage credentials in the mobile application.
+
+## VPS infrastructure
+
+All application services must run on my VPS.
+
+The VPS should host:
+- NestJS backend.
+- REST API.
+- Socket.IO server.
+- Authentication service.
+- Messaging service.
+- Notification processing service.
+- Background workers.
+- Redis, if required.
+- Admin API.
+- Scheduled jobs.
+- Nginx reverse proxy.
+- Logging and health monitoring.
+
+Use Docker Compose to manage the infrastructure.
+
+Use HTTPS, environment variables, persistent volumes where necessary, service health checks and automatic container restart policies.
+
+The only external infrastructure dependencies should be PostgreSQL and object storage, with FCM/APNs used strictly as the platform-mandated push delivery gateways.
+
+Do not introduce additional hosted backend platforms, SaaS messaging services, external authentication providers or unnecessary services.
+
+# 3. BRAND IDENTITY AND DESIGN SYSTEM
+
+The official visual direction is **SKY BLUE AND WHITE**.
+
+The entire application must follow a consistent and recognisable EKUSA design system.
+
+## Colour palette
+
+Use the following as the initial design tokens:
+
+- Primary sky blue: #38BDF8
+- Deep sky blue: #0284C7
+- Secondary blue: #7DD3FC
+- Pale blue: #E0F2FE
+- Main background: #F5FAFE
+- Pure white: #FFFFFF
+- Primary text: #102A43
+- Secondary text: #58758B
+- Muted text: #91A7B8
+- Borders: #DCEBF5
+- Success: #16A34A
+- Warning: #D97706
+- Error: #DC2626
+
+White should dominate the interface, with sky blue used for identity, emphasis, active navigation, important actions and visual highlights.
+
+Do not turn every component blue.
+
+Use deep blue for text and important actions where necessary to maintain accessibility and contrast.
+
+## Design language
+
+Explore:
+- Premium glassmorphism used selectively.
+- Subtle sky-blue gradients.
+- Modern card-based layouts.
+- Soft shadows.
+- Rounded surfaces.
+- Clean typography.
+- Smooth transitions.
+- Minimal but expressive icons.
+- Elegant profile components.
+- Modern modal sheets.
+- Skeleton loading animations.
+- Attractive empty states.
+- Consistent spacing.
+
+Use a consistent spacing system based on 4-point increments.
+
+Use reusable typography, button, card, badge, input and modal components.
+
+Avoid excessive blur, heavy shadows, unnecessary decorative elements and animations that compromise performance.
+
+## Overall experience
+
+The application must feel:
+- Modern.
+- Youthful.
+- Premium.
+- Welcoming.
+- Social.
+- Intuitive.
+- Fast.
+
+Support Android and iOS screen sizes, display cutouts, safe areas, keyboard handling and different screen densities.
+
+The initial release should prioritise an excellent light-mode experience using sky blue and white.
+
+---
+
+# 4. APPLICATION NAVIGATION
+
+Create a persistent five-item bottom navigation bar.
+
+The exact order must be:
+
+1. Home
+2. Messages
+3. Events
+4. Profile
+5. Connect
+
+Use intuitive icons and text labels.
+
+The active tab should be visually distinguishable through the EKUSA sky-blue identity.
+
+Use subtle active-state animations and notification badges where applicable.
+
+Navigation must preserve relevant screen states when switching between tabs.
+
+Examples:
+- Switching from Messages to Events should not unexpectedly reset the message inbox.
+- Returning from a conversation should return to the correct message list.
+- Unread message counts should remain consistent.
+- Deep links from push notifications must open the relevant screen.
+
+Do not create separate bottom tabs for announcements, the forum, matches or notifications.
+
+These features belong within the appropriate main sections.
+
+# 5. TAB ONE: HOME
+
+Create a central dashboard that gives students a useful overview of what is happening within EKUSA.
+
+## Header
+
+Display:
+- EKUSA branding.
+- A personalised greeting.
+- Profile avatar.
+- Notification bell.
+- Relevant unread notification indicator.
+
+The greeting should adapt to the time of day.
+
+## Main dashboard
+
+Include the following sections:
+
+### Welcome section
+A visually attractive welcome card with the student's name and a short community-oriented message.
+
+Possible messaging:
+
+"Growing Into Greatness as a Team."
+
+### Announcement highlights
+Show the latest official EKUSA announcements.
+
+Each announcement preview should include:
+- Official EKUSA identity.
+- Announcement title.
+- Short description.
+- Publication date.
+- Relevant image, if available.
+- Urgency or pinned status where applicable.
+- Read/unread indicator.
+
+Tapping an announcement should open its complete details within Messages.
+
+### Upcoming events
+Display a horizontally scrollable or visually attractive collection of upcoming EKUSA events.
+
+Show:
+- Event poster.
+- Event title.
+- Date.
+- Location.
+- Registration status.
+- Countdown where useful.
+
+Tapping should open the Events section at the relevant event.
+
+### Community highlights
+Show recent and relevant forum activity.
+
+Include:
+- Popular discussions.
+- Recent student contributions.
+- Engagement indicators.
+
+### Recent messages
+Show a small preview of recent personal conversations.
+
+### Quick actions
+Provide shortcuts to:
+- View announcements.
+- Open the forum.
+- Find upcoming events.
+- Discover students.
+- Start a new conversation.
+
+Home content must be dynamically retrieved from the backend.
+
+Do not hardcode event cards or announcements.
+
+Include sensible loading, error and empty states.
+
+---
+
+# 6. TAB TWO: MESSAGES
+
+This should be one of the most important and well-developed parts of the application.
+
+The Messages tab must act as a unified communication centre.
+
+It should contain three primary areas accessible through a segmented navigation or elegant internal tabs:
+
+- Inbox.
+- Forum.
+- Announcements.
+
+Announcements must not receive an independent bottom navigation tab.
+
+## A. PERSONAL MESSAGING / INBOX
+
+Create a modern messaging experience.
+
+### Conversation list
+
+Display:
+- Contact profile photo.
+- Contact name.
+- Last message preview.
+- Last message time.
+- Unread message count.
+- Online indicator where available.
+- Message delivery or read indicator where applicable.
+- Muted conversation indicator.
+
+Include search functionality.
+
+Sort conversations by latest activity.
+
+### Starting conversations
+
+Allow students to discover other members and initiate permitted one-to-one conversations.
+
+Support:
+- Opening a new conversation.
+- Searching for a student.
+- Viewing a conversation.
+- Navigating to the sender's profile.
+
+### Individual conversation interface
+
+Create a polished messaging screen with:
+
+- Contact header.
+- Profile avatar.
+- Online or last-seen status, subject to privacy settings.
+- Message bubbles.
+- Clear sent and received message distinction.
+- Timestamps.
+- Date separators.
+- Message composer.
+- Attachment button.
+- Emoji picker.
+- Send button.
+
+### Messaging functionality
+
+Implement:
+- Real-time text messages.
+- Delivery status.
+- Read receipts.
+- Typing indicators.
+- Online presence.
+- Message replies.
+- Message reactions.
+- Message editing within a defined time limit.
+- Message deletion.
+- Image attachments.
+- Conversation search.
+- Unread message indicators.
+- Conversation muting.
+- Conversation archiving.
+- Blocking and reporting users.
+
+Messages must persist in PostgreSQL.
+
+Socket.IO should deliver messages in real time.
+
+The system must also support recipients who are temporarily offline. Undelivered messages must be available when they reconnect.
+
+Do not depend on a live socket connection as the permanent storage mechanism.
+
+### Group conversations
+
+Support group conversations where appropriate for EKUSA committees, project teams and other student groups.
+
+Include:
+- Group name.
+- Group picture.
+- Group members.
+- Group administrators.
+- Member management.
+- Group message history.
+
+Do not let ordinary users create unrestricted official EKUSA groups that impersonate administration.
+
+## B. CENTRAL STUDENT FORUM
+
+Build one large community forum inside Messages.
+
+This is a major part of the EKUSA identity.
+
+The forum should be a shared discussion space for EKUSA members.
+
+### Forum home
+
+Display:
+- Latest discussions.
+- Popular discussions.
+- Trending discussions.
+- Most active discussions.
+- Category filters.
+- Search bar.
+- Create post action.
+
+Possible discussion categories:
+- General Discussion.
+- Academics.
+- Technology.
+- Engineering and Innovation.
+- Business and Entrepreneurship.
+- Campus Life.
+- Sports and Entertainment.
+- Opportunities.
+- Suggestions and Feedback.
+- Other.
+
+Categories should be manageable through the administration portal.
+
+### Creating discussions
+
+Students should be able to publish posts containing:
+- Post title.
+- Description.
+- Optional image.
+- Category.
+- Relevant tags.
+
+### Forum interactions
+
+Implement:
+- Comments.
+- Replies to comments.
+- Likes/reactions.
+- Bookmarks.
+- Share links.
+- View counts.
+- Popularity ranking.
+- Post editing.
+- Post deletion by its owner.
+- Reporting inappropriate content.
+
+Show the author, profile photo, publication date and engagement statistics.
+
+### Moderation
+
+Provide administrators and authorised moderators with:
+- Post moderation.
+- Comment moderation.
+- Content removal.
+- User restrictions.
+- Report review.
+- Category management.
+
+Prevent spam and excessive posting through reasonable server-side rate limits.
+
+The forum should feel active, open and easy to participate in.
+
+## C. OFFICIAL ANNOUNCEMENTS
+
+Integrate all admin-published announcements into Messages.
+
+The mobile application should retrieve announcements from the same backend used by the EKUSA administration portal.
+
+### Announcement list
+
+Display:
+- EKUSA official publisher identity.
+- Announcement title.
+- Full or abbreviated description.
+- Date and time.
+- Supporting images.
+- Attached documents or links.
+- Priority.
+- Pinned status.
+- Read/unread status.
+
+### Announcement details
+
+Allow students to open and read the complete announcement.
+
+Support:
+- Images.
+- Supported attachments.
+- External links.
+- Publication and expiry dates.
+- Optional reactions.
+- Read tracking.
+
+Official announcements must be visually distinguishable from ordinary student messages and forum posts.
+
+Only authorised administrators should publish official announcements.
+
+When an announcement is published through the admin portal, it should immediately become available in the mobile Messages section.
+
+---
+
+# 7. TAB THREE: EVENTS
+
+Create a complete EKUSA events discovery and participation section.
+
+This must connect directly to events published through the admin portal.
+
+## Events home
+
+Provide:
+- Featured events.
+- Upcoming events.
+- Events happening soon.
+- Past events.
+- Event search.
+- Category filters.
+- Calendar-style browsing where appropriate.
+
+Use attractive event cards with posters and clear date information.
+
+### Event categories
+
+Support configurable categories such as:
+- Social events.
+- Academic events.
+- Trips and excursions.
+- Sports.
+- Community activities.
+- Fundraisers.
+- Workshops.
+- Leadership activities.
+
+## Event details
+
+Every event should have a dedicated detail screen.
+
+Display:
+- Event title.
+- Poster or cover image.
+- Description.
+- Date.
+- Starting time.
+- Ending time.
+- Venue.
+- Organiser.
+- Registration requirements.
+- Registration deadline.
+- Availability or capacity where relevant.
+- Contact information when provided.
+- Important event instructions.
+
+### Event participation
+
+Allow students to:
+- Register for an event.
+- Confirm attendance.
+- Indicate interest.
+- Cancel a registration where permitted.
+- View their registered events.
+- View registration status.
+
+Prevent duplicate registrations.
+
+When capacity is limited, enforce the capacity on the backend rather than relying on frontend checks.
+
+### Event reminders
+
+Allow students to receive reminders before registered events.
+
+Provide configurable reminder intervals where useful.
+
+Send notifications when:
+- A new event is published.
+- Event details change.
+- An event is cancelled.
+- The venue or time changes.
+- A registration is confirmed.
+- An upcoming event reminder is due.
+
+Ensure updates are not sent repeatedly for the same change.
+
+### Past events
+
+Maintain an archive of past events.
+
+Display available photographs, summaries and related announcements when provided by administrators.
+
+Do not invent attendance statistics or event information.
+
+---
+
+# 8. TAB FOUR: PROFILE
+
+Create a personal profile and account management area.
+
+## Profile overview
+
+Display:
+- Profile picture.
+- Full name.
+- Student username.
+- Course or department.
+- Academic year, if supplied.
+- A short personal biography.
+- Interests.
+- Membership status where applicable.
+
+## Profile editing
+
+Allow users to update permitted information.
+
+Support:
+- Changing the profile picture.
+- Editing the biography.
+- Selecting interests.
+- Updating contact preferences.
+- Managing social visibility.
+- Updating permitted academic details.
+
+Sensitive student information must not be publicly exposed.
+
+## Account settings
+
+Include:
+
+### Personal settings
+- Edit profile.
+- Change password.
+- Manage account security.
+- Log out.
+- Delete account request.
+
+### Privacy
+- Profile visibility.
+- Who can initiate conversations.
+- Online status visibility.
+- Last-seen visibility.
+- Read receipt preferences.
+- Connect discoverability.
+- Blocked members.
+
+### Notifications
+- Personal messages.
+- Forum activity.
+- Official announcements.
+- Events.
+- Connect activity.
+- Quiet hours.
+- Notification preview settings.
+- Sound and vibration preferences where supported.
+
+### Account information
+- Application version.
+- Terms and conditions.
+- Privacy policy.
+- Help and support.
+- Report a problem.
+
+Provide confirmation dialogs for destructive operations.
+
+---
+
+# 9. TAB FIVE: EKUSA CONNECT
+
+Create a distinctive student discovery and networking experience.
+
+Use Tinder-inspired interaction patterns, but give the feature an independent EKUSA identity.
+
+This feature should encourage connections between students rather than being exclusively a dating application.
+
+Think of it as a combination of student discovery, friendship, networking and collaboration.
+
+## Connect home
+
+Create an engaging discovery interface with student profile cards.
+
+Each card should display:
+- Profile picture.
+- Name or chosen display name.
+- Course or department.
+- Academic year if publicly shared.
+- Brief biography.
+- Interests.
+- Shared interests.
+- Preferred connection goals.
+
+Possible connection goals:
+- Making friends.
+- Finding project partners.
+- Academic collaboration.
+- Networking.
+- Finding event companions.
+- Meeting people with shared interests.
+
+## Swipe interactions
+
+Support:
+- Swipe right to express interest.
+- Swipe left to pass.
+- Tap to view a complete profile.
+- Like button.
+- Pass button.
+
+Use smooth and responsive gesture animations.
+
+Provide accessible buttons for users who do not wish to use swipe gestures.
+
+Avoid showing the same rejected profile repeatedly.
+
+Allow users to review their discovery preferences.
+
+## Discovery preferences
+
+Allow students to filter or customise discovery based on:
+- Course or department.
+- Academic year.
+- Interests.
+- Connection goals.
+- Other non-sensitive profile preferences.
+
+Do not implement precise-location tracking.
+
+## Mutual connections
+
+A connection should only become a match when both students express interest.
+
+On a mutual match:
+- Create a match record.
+- Display a tasteful match animation.
+- Send a push notification.
+- Add the connection to the user's connections area.
+- Allow them to initiate a private conversation.
+
+Provide:
+- Connections list.
+- Pending interests where appropriate.
+- Match history.
+- Remove connection.
+- Block user.
+- Report user.
+
+## Privacy and safety
+
+The Connect feature must be optional.
+
+Users should be able to:
+- Enable or disable discoverability.
+- Hide their profile.
+- Control displayed information.
+- Block other students.
+- Report inappropriate behaviour.
+- Unmatch.
+
+Apply backend filtering so blocked users cannot continue interacting through discovery.
+
+Implement reasonable rate limits against spam, mass liking and automated interactions.
+
+Do not expose private student contact details.
+
+---
+
+# 10. PUSH NOTIFICATIONS AND POP-UP NOTIFICATIONS
+
+THIS IS A MANDATORY CORE FEATURE.
+
+Implement genuine push notifications that appear on the device's notification panel and as pop-up banners.
+
+Do not implement notifications as database records and unread badges alone.
+
+The application must support operating-system notifications in foreground, background and terminated states.
+
+## Notification infrastructure
+
+Implement:
+- Expo Notifications on the mobile application.
+- Native Android device push tokens through Firebase Cloud Messaging.
+- Native iOS device push tokens through Apple Push Notification service.
+- Backend-managed push delivery from the VPS.
+- Notification queue and retry mechanism.
+- Per-user notification preferences.
+- Per-device token registration and management.
+
+Do not rely on Expo's hosted push notification relay.
+
+The VPS backend must own notification creation, routing, scheduling and delivery logic.
+
+## Notification scenarios
+
+### A. Personal message received
+
+When another student sends a message:
+
+- Deliver the message through Socket.IO if the recipient is online.
+- Create a notification record.
+- Send a device push notification if appropriate.
+- Display the sender's name and message preview according to privacy preferences.
+- Show an unread badge on Messages.
+- Update the conversation list.
+
+If the recipient is already viewing that conversation, avoid unnecessary disruptive notifications.
+
+### B. New official announcement
+
+When an authorised administrator publishes an announcement:
+
+- Save the announcement.
+- Publish a real-time update to connected clients.
+- Create notifications for the intended audience.
+- Deliver device push notifications.
+- Display an unread indicator in Messages.
+- Show the announcement in the official announcements section.
+
+Support targeted announcements where the administration portal defines an audience.
+
+### C. New event published
+
+When an administrator creates and publishes a new event:
+
+- Make the event available in Events.
+- Update relevant Home content.
+- Generate a notification.
+- Display a push notification on subscribed devices.
+
+### D. Event updates
+
+Notify registered or otherwise relevant users when important event details change or an event is cancelled.
+
+### E. Forum activity
+
+Support configurable notifications for:
+- Replies to a student's post.
+- Replies to their comments.
+- Relevant post interactions.
+
+Avoid sending notifications for every minor reaction by default.
+
+### F. Connect activity
+
+Notify users when:
+- They receive a connection request or interest.
+- A mutual match occurs.
+- A relevant connection interaction happens.
+
+## Actual pop-up appearance
+
+Implement two distinct notification experiences:
+
+**1. Operating-system pop-up notifications**
+
+When the application is in the background or closed, notifications must be capable of appearing as normal Android or iOS notification banners, subject to device permissions and operating-system settings.
+
+**2. In-app pop-up notifications**
+
+When the application is open, display elegant temporary notification banners for important incoming events.
+
+Examples:
+- "New message from Brian."
+- "EKUSA has published a new announcement."
+- "A new EKUSA event is available."
+- "You have a new connection!"
+
+These banners should:
+- Appear at a suitable position that respects the safe area.
+- Have appropriate icons.
+- Show a short preview.
+- Support tapping to navigate to relevant content.
+- Automatically disappear after a reasonable period.
+- Allow dismissal.
+- Avoid covering important controls.
+
+## Notification behaviour
+
+Implement:
+- Notification permission onboarding.
+- Android notification channels.
+- Appropriate notification importance.
+- Badge counts.
+- Deep linking.
+- Sound and vibration preferences.
+- Quiet hours.
+- Notification grouping where supported.
+- Per-category notification settings.
+- Read/unread state.
+- Notification history.
+- Mark as read.
+- Mark all as read.
+- Dismiss or clear notifications.
+
+Do not request permissions repeatedly.
+
+Ask for notification permission at an appropriate point after explaining the benefits.
+
+If permission is denied, the application must still work and provide a route to device notification settings.
+
+## Reliability
+
+Implement:
+- Device token refresh handling.
+- Invalid-token cleanup.
+- Retry with backoff.
+- Duplicate notification prevention.
+- Idempotent notification processing.
+- Delivery status tracking where available.
+- Transaction-safe notification creation.
+- Queue recovery after backend restarts.
+
+Notifications must not be sent repeatedly because a background job is retried.
+
+For sensitive conversations, provide a setting to hide message content from lock-screen previews.
+
+Do not promise delivery or visibility when the operating system has disabled notifications or restricted background activity.
+
+---
+
+# 11. ADMIN PORTAL INTEGRATION
+
+The mobile application must integrate with the EKUSA administration portal.
+
+The administration portal remains the official publishing and management interface.
+
+Use a shared backend API.
+
+Do not create a separate mobile-only source of truth for announcements or events.
+
+The portal should be capable of managing:
+
+### Announcements
+- Create.
+- Edit.
+- Publish.
+- Schedule.
+- Pin.
+- Archive.
+- Delete where permitted.
+- Set priority.
+- Set target audience.
+
+### Events
+- Create.
+- Edit.
+- Publish.
+- Cancel.
+- Update event details.
+- Set registration deadlines.
+- Set capacity.
+- View registrations.
+- Manage event categories.
+
+### Users
+- View registered members.
+- Verify membership.
+- Manage accounts.
+- Assign authorised roles.
+- Suspend or reinstate users.
+
+### Forum moderation
+- Review reports.
+- Remove inappropriate posts.
+- Manage categories.
+- Moderate comments.
+- Restrict abusive accounts.
+
+### Connect moderation
+- Review abuse reports.
+- Restrict offending users.
+- Investigate reported profiles.
+
+### Notification management
+- Publish notifications linked to announcements or events.
+- Review relevant delivery statistics.
+- Send carefully controlled administrative broadcasts where authorised.
+
+Implement role-based access control.
+
+Suggested roles:
+- Student.
+- Moderator.
+- Administrator.
+- Super Administrator.
+
+The mobile application must never grant administrative privileges based on frontend state.
+
+All administrative permissions must be verified by the backend.
+
+---
+
+# 12. AUTHENTICATION AND USER MANAGEMENT
+
+Build a secure, custom authentication system on the VPS.
+
+The application must support:
+
+- Registration.
+- Login.
+- Logout.
+- Access-token management.
+- Refresh-token rotation.
+- Session revocation.
+- Password changes.
+- Password recovery through a secure supported administrative recovery workflow.
+- Device/session management.
+- Membership verification.
+
+Use a suitable password hashing algorithm such as Argon2id.
+
+Use short-lived access tokens and appropriately protected refresh-token sessions.
+
+Store tokens securely on the device.
+
+Do not use AsyncStorage for sensitive authentication credentials.
+
+## Registration
+
+Provide a straightforward student registration process.
+
+Collect only information genuinely needed for EKUSA membership and the application.
+
+The backend should support invitation codes, administrator approval or another EKUSA-approved membership verification process.
+
+Registration status should be clearly displayed.
+
+Do not expose unverified accounts as verified EKUSA members.
+
+Provide helpful validation and meaningful error messages.
+
+---
+
+# 13. DATABASE DESIGN
+
+Design a properly relational PostgreSQL database using Prisma.
+
+Create appropriate models and relationships for at least:
+
+- Users.
+- UserProfiles.
+- UserRoles.
+- UserSessions.
+- DeviceTokens.
+- NotificationPreferences.
+- Announcements.
+- AnnouncementReads.
+- Events.
+- EventRegistrations.
+- EventCategories.
+- Conversations.
+- ConversationMembers.
+- Messages.
+- MessageReceipts.
+- MessageAttachments.
+- ForumCategories.
+- ForumPosts.
+- ForumComments.
+- ForumReactions.
+- ForumBookmarks.
+- ConnectPreferences.
+- ConnectionActions.
+- Matches.
+- Notifications.
+- NotificationDeliveries.
+- UserBlocks.
+- UserReports.
+- AdministrativeAuditLogs.
+- BackgroundJobRecords or an equivalent reliable job-processing mechanism.
+
+Use UUID identifiers where appropriate.
+
+Implement:
+- Foreign keys.
+- Database constraints.
+- Unique constraints.
+- Efficient indexes.
+- Created and updated timestamps.
+- Appropriate deletion behaviour.
+- Pagination support.
+- Soft deletion where justified.
+
+Add indexes for common queries such as:
+- Recent messages per conversation.
+- User conversations.
+- Unread notifications.
+- Upcoming events.
+- Forum sorting.
+- Student discovery.
+- Match lookups.
+
+Do not store message images or other binary files directly in PostgreSQL.
+
+Create version-controlled Prisma migrations.
+
+Never rely on manually editing production database tables.
+
+Use an outbox or equivalent reliable transactional mechanism for events that must trigger notifications or other asynchronous processing.
+
+---
+
+# 14. BACKEND MODULE ORGANISATION
+
+Organise NestJS using clear, independent modules:
+
+- AuthModule.
+- UsersModule.
+- ProfilesModule.
+- HomeModule.
+- AnnouncementsModule.
+- EventsModule.
+- MessagingModule.
+- ConversationsModule.
+- ForumModule.
+- ConnectModule.
+- NotificationsModule.
+- UploadsModule.
+- AdminModule.
+- ModerationModule.
+- HealthModule.
+
+Use DTOs, validation pipes, guards, interceptors and consistent exception handling.
+
+Separate:
+- Controllers.
+- Business logic.
+- Database access.
+- Realtime gateways.
+- Background jobs.
+
+Do not place all business logic in controllers.
+
+Do not create unnecessary abstractions or duplicate services.
+
+## API design
+
+Use a consistent versioned API, for example:
+
+/api/v1/auth
+/api/v1/users
+/api/v1/profiles
+/api/v1/home
+/api/v1/announcements
+/api/v1/events
+/api/v1/conversations
+/api/v1/messages
+/api/v1/forum
+/api/v1/connect
+/api/v1/notifications
+/api/v1/admin
+
+Provide OpenAPI/Swagger documentation.
+
+Use consistent response structures and meaningful HTTP status codes.
+
+Support cursor pagination for large message lists and feeds.
+
+Implement correct server-side authorization for every protected operation.
+
+## Real-time communication
+
+Use Socket.IO.
+
+Organise socket events for:
+- Message received.
+- Message delivered.
+- Message read.
+- Typing started.
+- Typing stopped.
+- User presence.
+- Announcement published.
+- Event published.
+- Event updated.
+- Forum activity where relevant.
+- New connection.
+- New match.
+
+Authenticate socket connections.
+
+Authorise room subscriptions.
+
+Never trust arbitrary client-provided user IDs to determine socket identity.
+
+Use authenticated conversation membership to determine who may receive messages.
+
+---
+
+# 15. FILE UPLOADS AND MEDIA
+
+Use object storage for:
+- Profile pictures.
+- Event posters.
+- Announcement images.
+- Forum images.
+- Message attachments.
+
+Implement secure uploads through backend-generated presigned URLs.
+
+Enforce:
+- Allowed MIME types.
+- File size limits.
+- Appropriate image dimensions.
+- File validation.
+- Safe filenames.
+- Ownership checks.
+- Permission checks before access.
+
+Compress images on the mobile device where appropriate.
+
+Display upload progress.
+
+Handle failed uploads and retries.
+
+Ensure uploaded media references are correctly linked to their database records.
+
+Do not allow users to upload arbitrary executable files.
+
+Avoid automatically downloading large media files.
+
+Provide sensible loading and failure placeholders.
+
+---
+
+# 16. SECURITY AND PRIVACY
+
+Security must be implemented at the backend rather than relying on frontend restrictions.
+
+Implement:
+- Authentication guards.
+- Role-based authorisation.
+- Password hashing.
+- Refresh-token rotation.
+- Secure CORS configuration.
+- Request validation.
+- Rate limiting.
+- Login abuse protection.
+- Secure file access.
+- Input sanitisation.
+- SQL injection protection through safe ORM usage.
+- Audit logging for administrative actions.
+- Environment-based secrets.
+- HTTPS.
+- Secure production configuration.
+
+Do not commit secrets, private keys, API tokens or database URLs to GitHub.
+
+Do not expose:
+- Database credentials.
+- Storage secrets.
+- Administrative credentials.
+- Private student contact details.
+- Other students' private conversations.
+
+Ensure users can only access conversations and private information they are authorised to access.
+
+Provide account privacy controls, blocking, reporting and appropriate account deletion procedures.
+
+---
+
+# 17. OFFLINE AND NETWORK HANDLING
+
+The application should remain usable under unreliable campus internet connections.
+
+Implement:
+- Connection-state awareness.
+- Clear offline indicators.
+- Cached read-only content where appropriate.
+- Retry mechanisms.
+- Safe handling of interrupted requests.
+- Message draft preservation.
+- Optimistic UI updates only when properly reconciled with backend responses.
+
+Never falsely show a message as successfully sent when the server has not accepted it.
+
+Use server acknowledgements to reconcile messaging state.
+
+Avoid unnecessary background data consumption.
+
+Do not automatically download full-resolution images or large attachments without user action.
+
+Allow stale cached Home and Events content to be displayed with an indication that it may be outdated.
+
+---
+
+# 18. APPLICATION PERFORMANCE
+
+Prioritise smooth performance on ordinary Android phones.
+
+Implement:
+- Lazy loading.
+- Efficient lists.
+- Pagination.
+- Image caching.
+- Image compression.
+- Minimal unnecessary re-renders.
+- Proper query caching.
+- Efficient socket subscriptions.
+- Cleanup of event listeners.
+- Background task limits.
+
+Avoid loading the entire forum, all conversations or all events at once.
+
+Do not let notification listeners multiply when users navigate between screens.
+
+Avoid memory leaks and unnecessary polling.
+
+Provide clear loading skeletons instead of frozen screens.
+
+---
+
+# 19. ERROR HANDLING AND LOGGING
+
+Every feature must have proper loading, success, empty, offline and failure states.
+
+Errors should be:
+- Meaningful.
+- Recoverable where possible.
+- Logged appropriately on the backend.
+- Presented in understandable language.
+
+Use structured server logs.
+
+Do not expose internal stack traces to normal users.
+
+Include:
+- API health endpoint.
+- Database connectivity checks.
+- Socket health checks.
+- Background worker monitoring.
+- Notification queue monitoring.
+- Startup checks.
+
+Provide useful logs for investigating authentication, messaging and notification failures.
+
+---
+
+# 20. TESTING REQUIREMENTS
+
+Testing is mandatory.
+
+Do not consider a feature complete merely because its screen renders.
+
+Implement:
+
+### Backend tests
+- Authentication tests.
+- Authorisation tests.
+- Database integration tests.
+- Messaging tests.
+- Forum tests.
+- Event registration tests.
+- Notification processing tests.
+- Connect matching tests.
+
+### Mobile tests
+- Navigation tests.
+- Authentication flows.
+- Main screen rendering.
+- Message sending and receiving.
+- Form validation.
+- Notification interactions.
+- Deep links.
+- Error and offline states.
+
+### Integration tests
+
+Verify that:
+1. A student registers and logs in.
+2. Two students can exchange messages.
+3. A recipient receives a push notification when appropriate.
+4. An administrator publishes an announcement and it appears in Messages.
+5. An administrator publishes an event and it appears in Events.
+6. Event registrations are persisted correctly.
+7. Students can create and interact with forum discussions.
+8. Two mutually interested Connect users become matched.
+9. A match notification is delivered.
+10. Blocking prevents further unwanted interactions.
+11. A user cannot access another user's private conversation.
+12. Restarting the VPS does not destroy application data or queued work.
+
+Test push delivery on actual Android devices using a development or production build, not only an Expo Go preview.
+
+---
+
+# 21. DEPLOYMENT AND VPS CONFIGURATION
+
+Prepare the application for deployment on my existing Ubuntu VPS.
+
+Use Docker Compose.
+
+Create separate services where appropriate for:
+- API.
+- WebSocket-enabled backend.
+- Background worker.
+- Redis.
+- Nginx.
+
+The API and worker may share the same application codebase while running different processes.
+
+PostgreSQL remains external on Supabase.
+
+Object storage remains external.
+
+Configure:
+- Production environment variables.
+- Database connection URLs.
+- Prisma migrations.
+- Health checks.
+- Restart policies.
+- Persistent volumes for required local service data.
+- Nginx reverse proxy.
+- TLS.
+- Log rotation.
+- Backup and recovery documentation.
+
+Do not assume the VPS is a high-end machine.
+
+Keep memory usage reasonable and avoid unnecessary containers.
+
+Make it possible to restart or update a single component without unnecessarily rebuilding the whole infrastructure.
+
+The mobile app must communicate with the production API through one configurable HTTPS base URL.
+
+Never hardcode localhost addresses into the production application.
+
+---
+
+# 22. PROJECT STRUCTURE AND CODE QUALITY
+
+Keep the source code organised.
+
+Prefer a maintainable monorepo structure such as:
+
+ekusa/
+  mobile/
+  backend/
+  infrastructure/
+  docs/
+
+The mobile application should have organised directories for:
+- App navigation.
+- Screens.
+- Reusable components.
+- Hooks.
+- API clients.
+- State management.
+- Types.
+- Theme.
+- Notifications.
+- Utilities.
+- Assets.
+
+The backend should have organised modules following the architecture defined above.
+
+Create shared types or API contracts where useful.
+
+Do not duplicate business logic between frontend and backend.
+
+Use TypeScript strictly.
+
+Avoid unnecessary dependencies.
+
+Do not introduce a large state-management framework for simple state.
+
+Ensure every implemented screen connects to its actual backend functionality.
+
+---
+
+# 23. DEVELOPMENT EXECUTION STRATEGY
+
+This is extremely important.
+
+Do not attempt to generate the entire application in one uncontrolled implementation.
+
+Work incrementally.
+
+## Phase 1: Foundation
+Establish the project structure, design system, navigation, environment configuration, backend foundation and database connection.
+
+Deliver a working mobile shell and backend health endpoint.
+
+## Phase 2: Authentication and profiles
+Implement account registration, login, sessions, membership verification and profile management.
+
+Test the complete authentication lifecycle.
+
+## Phase 3: Home and announcements
+Implement the dashboard and official announcements integration.
+
+Test administrator publishing through to mobile display.
+
+## Phase 4: Events
+Implement event discovery, event details, registrations and reminders.
+
+Test the complete event lifecycle.
+
+## Phase 5: Messaging
+Implement one-to-one conversations, message persistence, Socket.IO delivery, receipts, typing indicators and attachments.
+
+Test between two real accounts.
+
+## Phase 6: Forum
+Implement posts, categories, comments, reactions, moderation and reporting.
+
+## Phase 7: Connect
+Implement student discovery, swipe interactions, mutual matching, connection management and safety features.
+
+## Phase 8: Push notifications
+Implement native device tokens, FCM/APNs delivery, notification queues, in-app banners, OS pop-ups, deep linking and notification settings.
+
+Test foreground, background and terminated-app scenarios.
+
+## Phase 9: Security and optimisation
+Review authentication, permissions, privacy, performance, logging, offline handling and database indexes.
+
+## Phase 10: Production deployment
+Deploy the services on the VPS, configure production credentials, validate the database connection and conduct end-to-end acceptance testing.
+
+A phase is complete only when its functionality works and its tests pass.
+
+Do not build placeholder interfaces for future phases and report them as finished.
+
+---
+
+# 24. FINAL ACCEPTANCE CRITERIA
+
+The application is considered complete when:
+
+- All five bottom navigation tabs work.
+- The interface consistently follows the sky-blue and white design system.
+- Students can register and authenticate securely.
+- Profiles can be viewed and updated.
+- Home content loads from the backend.
+- Announcements published through the admin portal appear inside Messages.
+- Students can exchange real-time personal messages.
+- Messages remain available after users disconnect.
+- The central forum supports actual posts and interactions.
+- Students can discover and connect with one another.
+- Mutual interest produces genuine connections.
+- Events published through the admin portal appear in Events.
+- Students can register for events.
+- Push notifications appear as real device notifications.
+- In-app pop-up banners work while the application is open.
+- Notification taps open the correct application screen.
+- Users can manage notification preferences.
+- Administrative functionality is protected.
+- PostgreSQL persistence works.
+- Media uploads work through external object storage.
+- All application services run on the VPS.
+- The application can recover from service restarts.
+- Critical workflows have automated tests.
+- Deployment documentation is complete.
+- No essential feature is merely a hardcoded demonstration.
+
+# 25. FINAL PRODUCT DIRECTION
+
+Use your judgement as an experienced product designer and software architect.
+
+You have creative freedom to improve the layouts, interactions, transitions, component design and overall experience.
+
+However, do not compromise the defined functionality, architecture, five-tab navigation, branding or infrastructure restrictions.
+
+Do not unnecessarily reinvent working technologies.
+
+Do not overengineer the application.
+
+Do not leave broken screens, dead buttons, fake data or unimplemented actions.
+
+Do not introduce external application services simply because they are convenient.
+
+Build a reliable, maintainable and beautiful application that EKUSA students can genuinely use.
+
+The final product should feel like a complete university social platform, not just an association noticeboard.
+
+**EKUSA — Growing Into Greatness as a Team.**
