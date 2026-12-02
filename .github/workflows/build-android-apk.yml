@@ -27,7 +27,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - run: npm ci
       - run: npx expo prebuild --platform android --non-interactive
       - run: cd android && ./gradlew --no-daemon assembleDebug
