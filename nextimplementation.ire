@@ -1,3 +1,22 @@
 logo for the app
 profile pictures
 Finally did it 500
+
+The next highest-priority implementation is the mobile authentication flow. 
+The admin portal works, but the APK currently has no student login/registration,
+ so it cannot use the authenticated backend features.
+  Implement: registration and pending-membership UI; login/logout;
+   token refresh and secure token storage; an authenticated API client;
+    and profile loading. Then build and test a new APK against the running API.
+
+After that, implement and test the student features in this order:
+ (1) Home announcements and events,
+  (2) messaging,
+   (3) forum,
+    (4) Connect,
+     (5) in-app/push notifications.
+     
+      Finally finish uploads/object storage, admin reporting/audit visibility, 
+      rate limits and production security, plus integration/load testing before real users.
+
+
