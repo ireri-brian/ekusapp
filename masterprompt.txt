@@ -260,7 +260,7 @@ Show:
 - Location.
 - Registration status.
 - Countdown where useful.
-
+0
 Tapping should open the Events section at the relevant event.
 
 ### Community highlights
