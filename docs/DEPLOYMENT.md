@@ -105,12 +105,40 @@ The browser session keeps tokens in memory only because browser builds do not
 use native SecureStore; refreshing the page signs the preview out. Native APK
 builds store session tokens with SecureStore.
 
+### Offline reading and background refresh
+
+The mobile app persists successful reads for the signed-in session. This
+includes the home feed, announcements, events, forum feeds, the inbox, and
+message history. Messages in a thread are cached after the thread is opened;
+native background refresh also fetches recent messages for conversations in
+the inbox. Native cache data is stored in SQLCipher-encrypted SQLite, with
+its key in SecureStore. Signing out clears that session's cached content.
+
+The app also refreshes this content when opened, returned to the foreground,
+or when network connectivity returns while the app is running. On Android and
+iOS, Expo BackgroundTask schedules additional network refreshes with a
+60-minute minimum interval. This is best effort, not a deadline: Android
+WorkManager and iOS decide when conditions allow a task to run, and force
+quitting or device power/network restrictions can delay or prevent it. Sending
+messages and other changes still requires a network connection; offline sends
+are not queued.
+
+The browser preview persists cached reads in IndexedDB and can show them while
+the signed-in page remains open offline. Browser builds do not run native
+background tasks, and browser preview sign-in is memory-only, so reloading or
+closing the page signs out and prevents offline access until signing in again.
+
+Because SQLite encryption and background tasks require native configuration,
+create a fresh APK after pulling these changes; an APK built from an earlier
+revision will not include them.
+
 ## Build the Android debug APK
 
 The mobile app now includes account registration, password sign-in, persistent
-native refresh sessions, and a profile loaded from the API. New registrations
-are automatically verified and can sign in immediately. Administrators can
-still suspend existing accounts.
+native refresh sessions, offline content caching, best-effort background
+refresh, and a profile loaded from the API. New registrations are automatically
+verified and can sign in immediately. Administrators can still suspend
+existing accounts.
 
 1. Push the repository to GitHub.
 2. Open **Actions → Build EKUSA Android debug APK → Run workflow**.
@@ -181,15 +209,16 @@ Compose stack.
 
 The schema, initial migration, account/session foundation, role-protected
 admin publishing endpoints, portal, scheduled announcement publishing,
-database-backed public feeds, event registration, and basic persistent
-messaging endpoints are present.
+database-backed feeds, event registration, forum posting and replies, messaging,
+and offline content caching are present.
 
 This is not yet a production-complete system. Automatic registration means
 anyone who can reach the public API can create a verified student account;
 apply additional registration controls before a public launch. Profile editing
-and account settings, complete forum and Connect flows, all messaging features, push
-delivery, object-storage uploads, deeper moderation, and end-to-end
-production tests are still required. SecureStore protects native app tokens;
+and account settings, remaining Connect and messaging features, push delivery,
+object-storage uploads, deeper moderation, and end-to-end production tests are
+still required. SecureStore protects native app tokens and the SQLCipher key;
 web preview sessions are memory-only and are cleared when the page reloads.
-Do not treat demo screens or the current Codespaces API as ready for real
-student use.
+Native background refresh is best effort and is not supported by the browser
+preview. Do not treat demo screens or the current Codespaces API as ready for
+real student use.

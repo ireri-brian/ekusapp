@@ -116,6 +116,12 @@ export class EkusaController {
   }
 
   @UseGuards(AuthGuard, VerifiedMemberGuard)
+  @Post('conversations/:id/read')
+  markConversationRead(@Param('id') id: string, @Req() req: Request) {
+    return this.ekusa.markConversationRead(req.user!.id, id);
+  }
+
+  @UseGuards(AuthGuard, VerifiedMemberGuard)
   @Get('connect/discover')
   discover(@Req() req: Request) {
     return this.ekusa.connectDiscover(req.user!.id);

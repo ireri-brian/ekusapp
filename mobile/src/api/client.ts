@@ -1,5 +1,6 @@
 import { clearSession, readSession, writeSession } from '../auth/tokenStore';
 import type { AuthSession, RegisterInput } from '../auth/types';
+import { clearCachedResponses, readCachedResponse, writeCachedResponse } from '../offline/cache';
 
 const apiBase = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001/api/v1').replace(/\/+$/, '');
 
@@ -17,9 +18,26 @@ class ApiClient {
   private session: AuthSession | null = null;
   private refreshInFlight: Promise<AuthSession | null> | null = null;
   private readonly sessionListeners = new Set<(session: AuthSession | null) => void>();
+  private readonly connectivityListeners = new Set<(offline: boolean) => void>();
+  private offline = false;
 
   get currentSession() {
     return this.session;
+  }
+
+  get isOffline() {
+    return this.offline;
+  }
+
+  reportConnectivity(offline: boolean) {
+    this.setOffline(offline);
+  }
+
+  subscribeToConnectivity(listener: (offline: boolean) => void) {
+    this.connectivityListeners.add(listener);
+    return () => {
+      this.connectivityListeners.delete(listener);
+    };
   }
 
   subscribeToSession(listener: (session: AuthSession | null) => void) {
@@ -32,7 +50,12 @@ class ApiClient {
   async restoreSession(): Promise<AuthSession | null> {
     this.session = await readSession();
     if (!this.session) return null;
-    return this.refreshSession();
+    try {
+      return await this.refreshSession();
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 0) return this.session;
+      throw error;
+    }
   }
 
   async register(input: RegisterInput): Promise<{ message: string }> {
@@ -53,6 +76,7 @@ class ApiClient {
 
   async logout(): Promise<void> {
     const hadSession = Boolean(this.session);
+    const cacheScope = this.cacheScope();
     try {
       if (hadSession) {
         await this.request('/auth/logout', { method: 'POST' });
@@ -60,7 +84,11 @@ class ApiClient {
     } finally {
       this.updateSession(null);
       this.refreshInFlight = null;
-      await clearSession();
+      try {
+        if (cacheScope) await clearCachedResponses(cacheScope);
+      } finally {
+        await clearSession();
+      }
     }
   }
 
@@ -75,16 +103,52 @@ class ApiClient {
   ): Promise<T> {
     const authenticated = options.authenticated ?? true;
     const retryUnauthorized = options.retryUnauthorized ?? true;
-    const response = await this.fetch(path, init, authenticated);
+    const cacheable =
+      (init.method || 'GET').toUpperCase() === 'GET' &&
+      authenticated &&
+      this.isOfflineContentPath(path);
+    let response: Response;
+    try {
+      response = await this.fetch(path, init, authenticated);
+    } catch (error) {
+      const scope = cacheable ? this.cacheScope() : null;
+      if (scope && error instanceof ApiError && error.status === 0) {
+        const cached = await readCachedResponse<T>(scope, path);
+        if (cached !== null) return cached;
+      }
+      throw error;
+    }
     if (response.status === 401 && authenticated && retryUnauthorized && this.session) {
       const refreshed = await this.refreshSession();
       if (refreshed) {
         const retry = await this.fetch(path, init, true);
-        return this.parseResponse<T>(retry);
+        const result = await this.parseResponse<T>(retry);
+        if (cacheable) await this.persistResponse(path, result);
+        return result;
       }
       this.updateSession(null);
     }
-    return this.parseResponse<T>(response);
+    const result = await this.parseResponse<T>(response);
+    if (cacheable) await this.persistResponse(path, result);
+    return result;
+  }
+
+  async persistResponse<T>(path: string, value: T): Promise<void> {
+    const scope = this.cacheScope();
+    if (!scope) return;
+    try {
+      await writeCachedResponse(scope, path, value);
+    } catch (error) {
+      console.error('Unable to persist offline response:', error);
+    }
+  }
+
+  private cacheScope() {
+    return this.session?.refreshToken.split('.')[0] || null;
+  }
+
+  private isOfflineContentPath(path: string) {
+    return /^\/(?:profiles\/me|home|announcements|events(?:\?.*)?|forum\/posts(?:\?.*)?|forum\/posts\/[^/]+\/comments|conversations|conversations\/[^/]+\/messages)$/.test(path);
   }
 
   private async fetch(path: string, init: RequestInit, authenticated: boolean): Promise<Response> {
@@ -96,8 +160,11 @@ class ApiClient {
       headers.set('Authorization', `Bearer ${this.session.accessToken}`);
     }
     try {
-      return await fetch(`${apiBase}${path}`, { ...init, headers });
+      const response = await fetch(`${apiBase}${path}`, { ...init, headers });
+      this.setOffline(false);
+      return response;
     } catch {
+      this.setOffline(true);
       throw new ApiError('Could not reach EKUSA. Check your connection and try again.', 0);
     }
   }
@@ -140,8 +207,13 @@ class ApiClient {
       return refreshed;
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
+        const scope = session.refreshToken.split('.')[0];
         this.updateSession(null);
-        await clearSession();
+        try {
+          if (scope) await clearCachedResponses(scope);
+        } finally {
+          await clearSession();
+        }
         return null;
       }
       throw error;
@@ -160,6 +232,12 @@ class ApiClient {
   private updateSession(session: AuthSession | null): void {
     this.session = session;
     for (const listener of this.sessionListeners) listener(session);
+  }
+
+  private setOffline(offline: boolean) {
+    if (this.offline === offline) return;
+    this.offline = offline;
+    for (const listener of this.connectivityListeners) listener(offline);
   }
 }
 

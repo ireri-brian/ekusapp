@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AppState,
   ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
@@ -13,9 +14,12 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import * as Network from 'expo-network';
 import { api } from './src/api/client';
 import { AuthProvider, useAuth } from './src/auth/AuthProvider';
 import type { UserProfile } from './src/auth/types';
+import { registerOfflineBackgroundSync, syncOfflineData } from './src/offline/sync';
 
 const colors = {
   primary: '#38BDF8',
@@ -32,14 +36,14 @@ const colors = {
 };
 
 type Tab = 'Home' | 'Messages' | 'Events' | 'Profile' | 'Connect';
-type IconName = '⌂' | '◫' | '◷' | '○' | '✦';
+type TabIconName = 'home-variant-outline' | 'message-text-outline' | 'calendar-month-outline' | 'account-circle-outline' | 'account-group-outline';
 
-const tabs: { name: Tab; icon: IconName }[] = [
-  { name: 'Home', icon: '⌂' },
-  { name: 'Messages', icon: '◫' },
-  { name: 'Events', icon: '◷' },
-  { name: 'Profile', icon: '○' },
-  { name: 'Connect', icon: '✦' },
+const tabs: { name: Tab; icon: TabIconName }[] = [
+  { name: 'Home', icon: 'home-variant-outline' },
+  { name: 'Messages', icon: 'message-text-outline' },
+  { name: 'Events', icon: 'calendar-month-outline' },
+  { name: 'Profile', icon: 'account-circle-outline' },
+  { name: 'Connect', icon: 'account-group-outline' },
 ];
 
 function AuthScreen() {
@@ -302,7 +306,19 @@ function Avatar({ size = 44, name = 'N' }: { size?: number; name?: string }) {
   );
 }
 
-function ScreenHeader({ title, subtitle, notification = false }: { title: string; subtitle?: string; notification?: boolean }) {
+function ScreenHeader({
+  title,
+  subtitle,
+  notification = false,
+  unreadCount = 0,
+  onMessagesPress,
+}: {
+  title: string;
+  subtitle?: string;
+  notification?: boolean;
+  unreadCount?: number;
+  onMessagesPress?: () => void;
+}) {
   return (
     <View style={styles.screenHeader}>
       <View>
@@ -311,7 +327,19 @@ function ScreenHeader({ title, subtitle, notification = false }: { title: string
       </View>
       {notification ? (
         <View style={styles.headerActions}>
-          <Pressable style={styles.iconButton}><Text style={styles.iconButtonText}>♢</Text><View style={styles.badgeDot} /></Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={unreadCount ? `${unreadCount} unread messages` : 'Messages'}
+            onPress={onMessagesPress}
+            style={styles.iconButton}
+          >
+            <MaterialCommunityIcons name="message-text-outline" size={21} color={colors.text} />
+            {unreadCount > 0 ? (
+              <View style={styles.notificationBadge}>
+                <Text style={styles.notificationBadgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
+              </View>
+            ) : null}
+          </Pressable>
           <Avatar size={42} name={title} />
         </View>
       ) : null}
@@ -328,7 +356,15 @@ function SectionHeader({ title, action }: { title: string; action?: string }) {
   );
 }
 
-function HomeScreen({ setTab, displayName }: { setTab: (tab: Tab) => void; displayName: string }) {
+function HomeScreen({
+  setTab,
+  displayName,
+  unreadCount,
+}: {
+  setTab: (tab: Tab) => void;
+  displayName: string;
+  unreadCount: number;
+}) {
   const [home, setHome] = useState<any>(null);
   const [loadError, setLoadError] = useState('');
 
@@ -340,7 +376,13 @@ function HomeScreen({ setTab, displayName }: { setTab: (tab: Tab) => void; displ
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-      <ScreenHeader title={displayName} subtitle={`Welcome, ${displayName}`} notification />
+      <ScreenHeader
+        title={displayName}
+        subtitle={`Welcome, ${displayName}`}
+        notification
+        unreadCount={unreadCount}
+        onMessagesPress={() => setTab('Messages')}
+      />
       <View style={styles.welcomeCard}>
         <View style={{ flex: 1 }}>
           <Text style={styles.welcomeEyebrow}>EKUSA COMMUNITY</Text>
@@ -408,6 +450,7 @@ type ConversationItem = {
   id: string;
   participants: ConversationPerson[];
   lastMessage: { text: string; createdAt: string } | null;
+  unreadCount: number;
 };
 
 type ThreadMessage = {
@@ -418,7 +461,13 @@ type ThreadMessage = {
   sender?: { id: string; username: string; profile: { displayName: string } | null };
 };
 
-function MessagesScreen({ currentUserId }: { currentUserId: string }) {
+function MessagesScreen({
+  currentUserId,
+  onUnreadCountChange,
+}: {
+  currentUserId: string;
+  onUnreadCountChange: React.Dispatch<React.SetStateAction<number>>;
+}) {
   const [inner, setInner] = useState<'Inbox' | 'Forum' | 'Announcements'>('Inbox');
   const [search, setSearch] = useState('');
   const [messages, setMessages] = useState<ConversationItem[]>([]);
@@ -443,6 +492,7 @@ function MessagesScreen({ currentUserId }: { currentUserId: string }) {
     try {
       const rows = await api.request<ConversationItem[]>('/conversations');
       setMessages(rows);
+      onUnreadCountChange(rows.reduce((total, conversation) => total + conversation.unreadCount, 0));
     } catch (issue) {
       setLoadError(issue instanceof Error ? issue.message : 'Unable to load conversations.');
     } finally {
@@ -487,6 +537,7 @@ function MessagesScreen({ currentUserId }: { currentUserId: string }) {
       setThread({ id: conversation.id, person });
       setThreadError('');
       setThreadMessages(await api.request<ThreadMessage[]>(`/conversations/${conversation.id}/messages`));
+      await api.request(`/conversations/${conversation.id}/read`, { method: 'POST' });
       await loadInbox();
     } catch (issue) {
       setPickerError(issue instanceof Error ? issue.message : 'Unable to start this conversation.');
@@ -505,7 +556,9 @@ function MessagesScreen({ currentUserId }: { currentUserId: string }) {
         method: 'POST',
         body: JSON.stringify({ conversationId: thread.id, text }),
       });
-      setThreadMessages(current => [...current, sent]);
+      const updatedMessages = [...threadMessages, sent];
+      setThreadMessages(updatedMessages);
+      await api.persistResponse(`/conversations/${thread.id}/messages`, updatedMessages);
       setThreadText('');
       await loadInbox();
     } catch (issue) {
@@ -528,6 +581,7 @@ function MessagesScreen({ currentUserId }: { currentUserId: string }) {
     const name = person ? `${displayPerson(person)} ${person.username}` : '';
     return name.toLowerCase().includes(search.trim().toLowerCase());
   });
+  const inboxUnreadCount = messages.reduce((total, conversation) => total + conversation.unreadCount, 0);
 
   return (
     <View style={styles.screen}>
@@ -535,7 +589,16 @@ function MessagesScreen({ currentUserId }: { currentUserId: string }) {
       <View style={styles.segment}>
         {(['Inbox', 'Forum', 'Announcements'] as const).map(item => (
           <Pressable key={item} style={[styles.segmentItem, inner === item && styles.segmentActive]} onPress={() => setInner(item)}>
-            <Text style={[styles.segmentText, inner === item && styles.segmentTextActive]}>{item}</Text>
+            <View style={styles.segmentLabelRow}>
+              <Text style={[styles.segmentText, inner === item && styles.segmentTextActive]}>{item}</Text>
+              {item === 'Inbox' && inboxUnreadCount > 0 ? (
+                <View style={styles.segmentUnreadBadge}>
+                  <Text style={styles.segmentUnreadBadgeText}>
+                    {inboxUnreadCount > 99 ? '99+' : inboxUnreadCount}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
           </Pressable>
         ))}
       </View>
@@ -550,7 +613,14 @@ function MessagesScreen({ currentUserId }: { currentUserId: string }) {
               if (!person) return null;
               return (
                 <Pressable key={conversation.id} style={styles.conversationRow} onPress={() => void openThread(person)}>
-                  <Avatar name={displayPerson(person)} size={50} />
+                  <View style={styles.conversationAvatar}>
+                    <Avatar name={displayPerson(person)} size={50} />
+                    {conversation.unreadCount > 0 ? (
+                      <View style={styles.avatarUnreadBadge}>
+                        <Text style={styles.avatarUnreadBadgeText}>{conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}</Text>
+                      </View>
+                    ) : null}
+                  </View>
                   <View style={{ flex: 1, marginLeft: 12 }}>
                     <View style={styles.rowBetween}>
                       <Text style={styles.rowTitle}>{displayPerson(person)}</Text>
@@ -581,11 +651,7 @@ function MessagesScreen({ currentUserId }: { currentUserId: string }) {
         </>
       ) : inner === 'Forum' ? (
         <ForumSection />
-      ) : (
-        <ScrollView contentContainerStyle={styles.listContent}>
-          <View style={styles.emptyState}><View style={styles.emptyIcon}><Text style={{ fontSize: 30 }}>♢</Text></View><Text style={styles.emptyTitle}>All caught up</Text><Text style={styles.emptySubtitle}>Official EKUSA updates will appear here.</Text></View>
-        </ScrollView>
-      )}
+      ) : <AnnouncementsSection />}
       <Modal visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
         <SafeAreaView style={styles.modalScreen}>
           <View style={styles.modalHeader}>
@@ -701,6 +767,69 @@ function MessagesScreen({ currentUserId }: { currentUserId: string }) {
         </SafeAreaView>
       </Modal>
     </View>
+  );
+}
+
+type AnnouncementItem = {
+  id: string;
+  title: string;
+  body: string;
+  publishedAt: string | null;
+};
+
+function AnnouncementsSection() {
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  async function loadAnnouncements() {
+    setError('');
+    setLoading(true);
+    try {
+      setAnnouncements(await api.request<AnnouncementItem[]>('/announcements'));
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Unable to load announcements.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { void loadAnnouncements(); }, []);
+
+  return (
+    <ScrollView contentContainerStyle={styles.listContent}>
+      {error ? (
+        <View>
+          <Text accessibilityRole="alert" style={styles.inlineError}>{error}</Text>
+          <Pressable onPress={() => void loadAnnouncements()} style={styles.secondaryButton}>
+            <Text style={styles.secondaryButtonText}>Try again</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {loading ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
+      {!loading && announcements.map(announcement => (
+        <View key={announcement.id} style={styles.announcementCard}>
+          <View style={styles.announcementRail} />
+          <View style={{ flex: 1 }}>
+            <View style={styles.inline}>
+              <Text style={styles.officialBadge}>EKUSA OFFICIAL</Text>
+              <Text style={styles.cardMeta}>
+                {announcement.publishedAt ? new Date(announcement.publishedAt).toLocaleDateString() : ''}
+              </Text>
+            </View>
+            <Text style={styles.cardTitle}>{announcement.title}</Text>
+            <Text style={styles.cardBody}>{announcement.body}</Text>
+          </View>
+        </View>
+      ))}
+      {!loading && !error && !announcements.length ? (
+        <View style={styles.emptyState}>
+          <View style={styles.emptyIcon}><Text style={{ fontSize: 30 }}>♢</Text></View>
+          <Text style={styles.emptyTitle}>No announcements yet</Text>
+          <Text style={styles.emptySubtitle}>Official EKUSA updates will appear here.</Text>
+        </View>
+      ) : null}
+    </ScrollView>
   );
 }
 
@@ -992,38 +1121,99 @@ function ForumSection() {
   );
 }
 
-function EventsScreen() {
-  const [events, setEvents] = useState<any[]>([]);
-  const [filter, setFilter] = useState('Upcoming');
-  const [loadError, setLoadError] = useState('');
+type EventItem = {
+  id: string;
+  title: string;
+  startsAt: string;
+  endsAt: string | null;
+  venue: string | null;
+};
 
+type EventFilter = 'Upcoming' | 'Happening soon' | 'Past';
+const HAPPENING_SOON_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+function EventsScreen() {
+  const [events, setEvents] = useState<EventItem[]>([]);
+  const [filter, setFilter] = useState<EventFilter>('Upcoming');
+  const [loadError, setLoadError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [now, setNow] = useState(Date.now());
+
+  async function loadEvents() {
+    setLoadError('');
+    setLoading(true);
+    try {
+      setEvents(await api.request<EventItem[]>('/events'));
+    } catch (issue) {
+      setLoadError(issue instanceof Error ? issue.message : 'Unable to load events.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { void loadEvents(); }, []);
   useEffect(() => {
-    api.request<any>('/events')
-      .then(d => setEvents(Array.isArray(d) ? d : d.data || []))
-      .catch(issue => setLoadError(issue instanceof Error ? issue.message : 'Unable to load events.'));
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
   }, []);
+
+  const visibleEvents = events
+    .filter(event => {
+      const start = new Date(event.startsAt).getTime();
+      const end = event.endsAt ? new Date(event.endsAt).getTime() : start;
+      if (!Number.isFinite(start) || !Number.isFinite(end)) return false;
+      if (filter === 'Past') return end < now;
+      if (filter === 'Happening soon') {
+        return end >= now && start <= now + HAPPENING_SOON_WINDOW_MS;
+      }
+      return start > now + HAPPENING_SOON_WINDOW_MS;
+    })
+    .sort((a, b) => {
+      const startA = new Date(a.startsAt).getTime();
+      const startB = new Date(b.startsAt).getTime();
+      return filter === 'Past' ? startB - startA : startA - startB;
+    });
+
+  const emptyMessages: Record<EventFilter, { title: string; subtitle: string }> = {
+    Upcoming: { title: 'No upcoming events', subtitle: 'Events more than a week away will appear here.' },
+    'Happening soon': { title: 'Nothing happening soon', subtitle: 'Events starting within the next 7 days will appear here.' },
+    Past: { title: 'No past events', subtitle: 'Events that have already ended will appear here.' },
+  };
 
   return (
     <View style={styles.screen}>
       <ScreenHeader title="Events" subtitle="What’s happening" />
       <View style={styles.filterRow}>
-        {['Upcoming', 'Happening soon', 'Past'].map(item => (
+        {(['Upcoming', 'Happening soon', 'Past'] as const).map(item => (
           <Pressable key={item} onPress={() => setFilter(item)} style={[styles.filterChip, filter === item && styles.filterChipActive]}><Text style={[styles.filterText, filter === item && styles.filterTextActive]}>{item}</Text></Pressable>
         ))}
       </View>
       <ScrollView contentContainerStyle={styles.listContent}>
         {loadError ? <Text accessibilityRole="alert" style={styles.inlineError}>{loadError}</Text> : null}
-        {events.length ? events.map(event => (
+        {loadError ? <Pressable onPress={() => void loadEvents()} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Try again</Text></Pressable> : null}
+        {loading ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
+        {!loading && visibleEvents.length ? visibleEvents.map(event => (
           <Pressable key={event.id} style={styles.eventListCard}>
-            <View style={styles.eventPosterLarge}><Text style={styles.eventPosterText}>{event.title[0]}</Text></View>
+            <View style={styles.eventPosterLarge}><Text style={styles.eventPosterText}>{event.title?.[0] || 'E'}</Text></View>
             <View style={{ flex: 1, padding: 14 }}>
-              <Text style={styles.eventDate}>{event.startsAt ? new Date(event.startsAt).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : 'TBA'}</Text>
+              <Text style={styles.eventDate}>
+                {new Date(event.startsAt).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                {' · '}
+                {new Date(event.startsAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+              </Text>
               <Text style={styles.cardTitle}>{event.title}</Text>
               <Text style={styles.cardMeta}>⌖ {event.venue || 'Venue TBA'}</Text>
               <View style={styles.registerPill}><Text style={styles.registerText}>View event</Text></View>
             </View>
           </Pressable>
-        )) : <View style={styles.emptyState}><View style={styles.emptyIcon}><Text style={{ fontSize: 30 }}>◷</Text></View><Text style={styles.emptyTitle}>No upcoming events</Text><Text style={styles.emptySubtitle}>New EKUSA events will appear here.</Text></View>}
+        )) : null}
+        {!loading && !loadError && visibleEvents.length === 0 ? (
+          <View style={styles.emptyState}>
+            <View style={styles.emptyIcon}><Text style={{ fontSize: 30 }}>◷</Text></View>
+            <Text style={styles.emptyTitle}>{emptyMessages[filter].title}</Text>
+            <Text style={styles.emptySubtitle}>{emptyMessages[filter].subtitle}</Text>
+          </View>
+        ) : null}
       </ScrollView>
     </View>
   );
@@ -1131,6 +1321,39 @@ function ConnectScreen() {
 function AuthenticatedApp() {
   const { initializing, startupError, session, profile } = useAuth();
   const [tab, setTab] = useState<Tab>('Home');
+  const [offline, setOffline] = useState(api.isOffline);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => api.subscribeToConnectivity(setOffline), []);
+
+  useEffect(() => {
+    if (!profile) return;
+    void registerOfflineBackgroundSync().catch(error => {
+      console.error('Unable to schedule background content refresh:', error);
+    });
+    let syncInFlight: Promise<void> | null = null;
+    const sync = () => {
+      if (syncInFlight) return;
+      syncInFlight = syncOfflineData().then(setUnreadCount).catch(error => {
+        console.warn('Content refresh will retry when a connection is available:', error);
+      }).finally(() => {
+        syncInFlight = null;
+      });
+    };
+    sync();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') sync();
+    });
+    const networkSubscription = Network.addNetworkStateListener(({ isConnected, isInternetReachable }) => {
+      const online = isConnected !== false && isInternetReachable !== false;
+      api.reportConnectivity(!online);
+      if (online) sync();
+    });
+    return () => {
+      subscription.remove();
+      networkSubscription.remove();
+    };
+  }, [profile?.id]);
 
   if (initializing) {
     return (
@@ -1161,8 +1384,13 @@ function AuthenticatedApp() {
   return (
     <SafeAreaView style={styles.app}>
       <StatusBar barStyle="dark-content" />
-      {tab === 'Home' && <HomeScreen setTab={setTab} displayName={profile.profile?.displayName || profile.username} />}
-      {tab === 'Messages' && <MessagesScreen currentUserId={profile.id} />}
+      {offline ? (
+        <View accessibilityRole="alert" style={styles.offlineBanner}>
+          <Text style={styles.offlineBannerText}>Offline mode · showing saved information where available</Text>
+        </View>
+      ) : null}
+      {tab === 'Home' && <HomeScreen setTab={setTab} displayName={profile.profile?.displayName || profile.username} unreadCount={unreadCount} />}
+      {tab === 'Messages' && <MessagesScreen currentUserId={profile.id} onUnreadCountChange={setUnreadCount} />}
       {tab === 'Events' && <EventsScreen />}
       {tab === 'Profile' && <ProfileScreen profile={profile} />}
       {tab === 'Connect' && <ConnectScreen />}
@@ -1170,9 +1398,23 @@ function AuthenticatedApp() {
         {tabs.map(item => {
           const active = tab === item.name;
           return (
-            <Pressable key={item.name} style={styles.tabItem} onPress={() => setTab(item.name)}>
+            <Pressable
+              key={item.name}
+              accessibilityRole="button"
+              accessibilityLabel={item.name === 'Messages' && unreadCount ? `${item.name}, ${unreadCount} unread` : item.name}
+              accessibilityState={{ selected: active }}
+              style={styles.tabItem}
+              onPress={() => setTab(item.name)}
+            >
               {active && <View style={styles.activeIndicator} />}
-              <Text style={[styles.tabIcon, active && styles.tabIconActive]}>{item.icon}</Text>
+              <View style={styles.tabIconWrap}>
+                <MaterialCommunityIcons name={item.icon} size={23} color={active ? colors.deep : colors.muted} />
+                {item.name === 'Messages' && unreadCount > 0 ? (
+                  <View style={styles.tabUnreadBadge}>
+                    <Text style={styles.tabUnreadBadgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
+                  </View>
+                ) : null}
+              </View>
               <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{item.name}</Text>
             </Pressable>
           );
@@ -1215,6 +1457,8 @@ const styles = StyleSheet.create({
   pendingCopy: { color: '#166534', fontSize: 13, lineHeight: 18, marginTop: 4 },
   statusScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
   statusCopy: { color: colors.secondary, fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 12 },
+  offlineBanner: { backgroundColor: '#FEF3C7', paddingHorizontal: 14, paddingVertical: 8, alignItems: 'center' },
+  offlineBannerText: { color: '#92400E', fontSize: 11, fontWeight: '700', textAlign: 'center' },
   pendingIcon: { width: 66, height: 66, borderRadius: 33, backgroundColor: '#FEF3C7', alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
   pendingIconText: { color: '#92400E', fontSize: 30, fontWeight: '900' },
   secondaryButton: { minHeight: 46, borderRadius: 13, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', marginTop: 10, paddingHorizontal: 16, backgroundColor: colors.white },
@@ -1231,8 +1475,8 @@ const styles = StyleSheet.create({
   headerSubtitle: { color: colors.secondary, fontSize: 13, marginTop: 2 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   iconButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
-  iconButtonText: { color: colors.text, fontSize: 18 },
-  badgeDot: { position: 'absolute', top: 9, right: 9, width: 7, height: 7, borderRadius: 4, backgroundColor: colors.primary, borderWidth: 1, borderColor: colors.white },
+  notificationBadge: { position: 'absolute', top: -3, right: -4, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, backgroundColor: colors.error, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.white },
+  notificationBadgeText: { color: colors.white, fontSize: 9, lineHeight: 12, fontWeight: '900' },
   avatar: { backgroundColor: colors.pale, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.white },
   welcomeCard: { minHeight: 166, marginTop: 4, borderRadius: 24, padding: 24, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },
   welcomeEyebrow: { color: colors.white, fontSize: 11, fontWeight: '800', letterSpacing: 1.4, marginBottom: 8 },
@@ -1262,6 +1506,9 @@ const styles = StyleSheet.create({
   quickLabel: { color: colors.text, fontSize: 11, fontWeight: '700' },
   segment: { marginHorizontal: 20, height: 44, backgroundColor: '#EAF4FB', borderRadius: 12, flexDirection: 'row', padding: 4 },
   segmentItem: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
+  segmentLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  segmentUnreadBadge: { minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: 8, backgroundColor: colors.error, alignItems: 'center', justifyContent: 'center' },
+  segmentUnreadBadgeText: { color: colors.white, fontSize: 9, lineHeight: 11, fontWeight: '900' },
   segmentActive: { backgroundColor: colors.white, shadowColor: '#102A43', shadowOpacity: 0.08, shadowRadius: 6, elevation: 2 },
   segmentText: { color: colors.secondary, fontSize: 12, fontWeight: '700' },
   segmentTextActive: { color: colors.deep },
@@ -1317,6 +1564,9 @@ const styles = StyleSheet.create({
   sendButton: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.deep },
   sendButtonText: { color: colors.white, fontSize: 19, fontWeight: '800' },
   conversationRow: { height: 78, backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center' },
+  conversationAvatar: { width: 54, height: 54, alignItems: 'center', justifyContent: 'center' },
+  avatarUnreadBadge: { position: 'absolute', top: -1, right: -1, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: colors.error, borderWidth: 1.5, borderColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  avatarUnreadBadgeText: { color: colors.white, fontSize: 9, lineHeight: 11, fontWeight: '900' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   rowTitle: { color: colors.text, fontSize: 15, fontWeight: '800' },
   emptyCard: { height: 92, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
@@ -1362,11 +1612,12 @@ const styles = StyleSheet.create({
   likeButton: { backgroundColor: colors.deep, borderColor: colors.deep },
   passText: { color: colors.secondary, fontSize: 34, lineHeight: 38 },
   likeText: { color: colors.white, fontSize: 22 },
-  tabBar: { height: 76, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.border, flexDirection: 'row', paddingTop: 8, paddingBottom: 8 },
-  tabItem: { flex: 1, alignItems: 'center', justifyContent: 'center', position: 'relative' },
+  tabBar: { height: 76, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.border, flexDirection: 'row', paddingTop: 8, paddingBottom: 8, shadowColor: '#102A43', shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: -3 }, elevation: 8 },
+  tabItem: { flex: 1, alignItems: 'center', justifyContent: 'center', position: 'relative', gap: 2 },
   activeIndicator: { position: 'absolute', top: -9, width: 34, height: 3, borderRadius: 2, backgroundColor: colors.primary },
-  tabIcon: { color: colors.muted, fontSize: 20, lineHeight: 24 },
-  tabIconActive: { color: colors.deep },
+  tabIconWrap: { width: 30, height: 28, alignItems: 'center', justifyContent: 'center' },
+  tabUnreadBadge: { position: 'absolute', top: -3, right: -5, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: colors.error, borderWidth: 1.5, borderColor: colors.white, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
+  tabUnreadBadgeText: { color: colors.white, fontSize: 8, lineHeight: 10, fontWeight: '900' },
   tabLabel: { color: colors.muted, fontSize: 10, fontWeight: '700', marginTop: 3 },
   tabLabelActive: { color: colors.deep },
 });

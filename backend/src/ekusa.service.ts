@@ -136,11 +136,50 @@ export class EkusaService {
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
+    const conversationIds = rows.map(({ id }) => id);
+    const unreadReceipts = conversationIds.length
+      ? await this.prisma.messageReceipt.findMany({
+          where: {
+            userId,
+            readAt: null,
+            message: {
+              conversationId: { in: conversationIds },
+              senderId: { not: userId },
+              deletedAt: null,
+            },
+          },
+          select: { message: { select: { conversationId: true } } },
+        })
+      : [];
+    const unreadByConversation = new Map<string, number>();
+    for (const receipt of unreadReceipts) {
+      const conversationId = receipt.message.conversationId;
+      unreadByConversation.set(conversationId, (unreadByConversation.get(conversationId) || 0) + 1);
+    }
+
     return rows.map(({ members, messages, ...conversation }) => ({
       ...conversation,
       participants: members.map(({ user }) => user),
       lastMessage: messages[0] || null,
+      unreadCount: unreadByConversation.get(conversation.id) || 0,
     }));
+  }
+
+  async markConversationRead(userId: string, conversationId: string) {
+    const membership = await this.prisma.conversationMember.findUnique({
+      where: { conversationId_userId: { conversationId, userId } },
+      select: { id: true },
+    });
+    if (!membership) throw new ForbiddenException('You are not a member of this conversation.');
+    const result = await this.prisma.messageReceipt.updateMany({
+      where: {
+        userId,
+        readAt: null,
+        message: { conversationId, senderId: { not: userId }, deletedAt: null },
+      },
+      data: { readAt: new Date(), deliveredAt: new Date() },
+    });
+    return { markedRead: result.count };
   }
 
   conversationRecipients(userId: string, search = '') {
