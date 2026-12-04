@@ -14,7 +14,13 @@
         }
       ],
       "expo-background-task",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a photo to use as a chat wallpaper. It stays on this device."
+        }
+      ]
     ],
     "ios": {
       "supportsTablet": true

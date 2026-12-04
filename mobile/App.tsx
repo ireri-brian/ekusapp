@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AppState,
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Pressable,
@@ -13,12 +14,22 @@ import {
   Text,
   TextInput,
   View,
+  type ViewStyle,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Network from 'expo-network';
+import * as ImagePicker from 'expo-image-picker';
 import { api } from './src/api/client';
 import { AuthProvider, useAuth } from './src/auth/AuthProvider';
 import type { UserProfile } from './src/auth/types';
+import {
+  DEFAULT_CHAT_APPEARANCE,
+  deleteSavedWallpaper,
+  readChatAppearance,
+  saveWallpaper,
+  writeChatAppearance,
+} from './src/chat/appearanceStore';
+import type { BubbleStyle, ChatAppearance, ChatTheme, ChatWallpaperStyle } from './src/chat/appearanceStore';
 import { registerOfflineBackgroundSync, syncOfflineData } from './src/offline/sync';
 
 const colors = {
@@ -45,6 +56,39 @@ const tabs: { name: Tab; icon: TabIconName }[] = [
   { name: 'Profile', icon: 'account-circle-outline' },
   { name: 'Connect', icon: 'account-group-outline' },
 ];
+
+const chatThemes: Record<ChatTheme, {
+  label: string;
+  canvas: string;
+  outgoing: string;
+  incoming: string;
+  outgoingText: string;
+  incomingText: string;
+  incomingBorder: string;
+}> = {
+  ocean: { label: 'Ocean', canvas: '#F5FAFE', outgoing: '#0284C7', incoming: '#FFFFFF', outgoingText: '#FFFFFF', incomingText: '#102A43', incomingBorder: '#DCEBF5' },
+  sunset: { label: 'Sunset', canvas: '#FFF8F3', outgoing: '#E76F51', incoming: '#FFF1EA', outgoingText: '#FFFFFF', incomingText: '#4A2A21', incomingBorder: '#F5D7CA' },
+  mint: { label: 'Mint', canvas: '#F0FDFA', outgoing: '#0F766E', incoming: '#ECFDF5', outgoingText: '#FFFFFF', incomingText: '#134E4A', incomingBorder: '#CDEFE8' },
+  lavender: { label: 'Lavender', canvas: '#FAF8FF', outgoing: '#7C3AED', incoming: '#F5F3FF', outgoingText: '#FFFFFF', incomingText: '#35245B', incomingBorder: '#E4DCF8' },
+};
+
+const bubbleStyles: { id: BubbleStyle; label: string; description: string }[] = [
+  { id: 'rounded', label: 'Rounded', description: 'Soft corners with a chat tail' },
+  { id: 'cloud', label: 'Cloud', description: 'Fully rounded, playful bubbles' },
+  { id: 'sharp', label: 'Classic', description: 'Compact corners with a chat tail' },
+];
+
+const chatWallpaperOptions: { id: ChatWallpaperStyle; label: string; source?: number }[] = [
+  { id: 'pastel', label: 'Pastel sea life', source: require('./assets/chat-wallpapers/pastel-sea-life.png') },
+  { id: 'doodle', label: 'EKUSA doodles', source: require('./assets/chat-wallpapers/ekusa-doodles.png') },
+  { id: 'none', label: 'No wallpaper' },
+];
+
+function bubbleShapeFor(style: BubbleStyle): ViewStyle {
+  if (style === 'cloud') return { borderRadius: 24 };
+  if (style === 'sharp') return { borderRadius: 9, borderBottomRightRadius: 3, borderBottomLeftRadius: 3 };
+  return { borderRadius: 18, borderBottomRightRadius: 5, borderBottomLeftRadius: 5 };
+}
 
 function AuthScreen() {
   const { login, register, startupError } = useAuth();
@@ -484,6 +528,10 @@ function MessagesScreen({
   const [threadText, setThreadText] = useState('');
   const [threadBusy, setThreadBusy] = useState(false);
   const [threadError, setThreadError] = useState('');
+  const [threadSettingsOpen, setThreadSettingsOpen] = useState(false);
+  const [threadAppearance, setThreadAppearance] = useState<ChatAppearance>(DEFAULT_CHAT_APPEARANCE);
+  const [appearanceBusy, setAppearanceBusy] = useState(false);
+  const [appearanceError, setAppearanceError] = useState('');
   const peopleRequestId = useRef(0);
 
   async function loadInbox() {
@@ -533,8 +581,18 @@ function MessagesScreen({
         method: 'POST',
         body: JSON.stringify({ targetUserId: person.id }),
       });
+      let appearance = DEFAULT_CHAT_APPEARANCE;
+      let appearanceLoadError = '';
+      try {
+        appearance = await readChatAppearance(currentUserId, conversation.id);
+      } catch (issue) {
+        appearanceLoadError = issue instanceof Error ? issue.message : 'Unable to load this chat appearance.';
+      }
       setPickerOpen(false);
       setThread({ id: conversation.id, person });
+      setThreadSettingsOpen(false);
+      setThreadAppearance(appearance);
+      setAppearanceError(appearanceLoadError);
       setThreadError('');
       setThreadMessages(await api.request<ThreadMessage[]>(`/conversations/${conversation.id}/messages`));
       await api.request(`/conversations/${conversation.id}/read`, { method: 'POST' });
@@ -543,6 +601,83 @@ function MessagesScreen({
       setPickerError(issue instanceof Error ? issue.message : 'Unable to start this conversation.');
     } finally {
       setStartingWith('');
+    }
+  }
+
+  async function updateThreadAppearance(update: Partial<ChatAppearance>) {
+    if (!thread || appearanceBusy) return;
+    const updated = { ...threadAppearance, ...update };
+    setAppearanceBusy(true);
+    setAppearanceError('');
+    try {
+      await writeChatAppearance(currentUserId, thread.id, updated);
+      setThreadAppearance(updated);
+    } catch (issue) {
+      setAppearanceError(issue instanceof Error ? issue.message : 'Unable to save this chat appearance.');
+    } finally {
+      setAppearanceBusy(false);
+    }
+  }
+
+  async function chooseThreadWallpaper() {
+    if (!thread || appearanceBusy) return;
+    setAppearanceBusy(true);
+    setAppearanceError('');
+    let savedUri: string | null = null;
+    try {
+      if (Platform.OS !== 'web') {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) {
+          throw new Error('Allow photo access to choose a chat wallpaper. Your photo is saved only on this device.');
+        }
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.8,
+        base64: Platform.OS === 'web',
+      });
+      if (result.canceled) return;
+      savedUri = await saveWallpaper(currentUserId, thread.id, result.assets[0]);
+      const previousWallpaperUri = threadAppearance.wallpaperUri;
+      const updated = { ...threadAppearance, wallpaperStyle: 'photo' as const, wallpaperUri: savedUri };
+      await writeChatAppearance(currentUserId, thread.id, updated);
+      setThreadAppearance(updated);
+      savedUri = null;
+      try {
+        deleteSavedWallpaper(previousWallpaperUri);
+      } catch {
+        setAppearanceError('Wallpaper saved, but the previous wallpaper could not be removed from this device.');
+      }
+    } catch (issue) {
+      let message = issue instanceof Error ? issue.message : 'Unable to save the selected wallpaper.';
+      try {
+        deleteSavedWallpaper(savedUri);
+      } catch {
+        message += ' The temporary image file could not be removed.';
+      }
+      setAppearanceError(message);
+    } finally {
+      setAppearanceBusy(false);
+    }
+  }
+
+  async function updateThreadWallpaperStyle(wallpaperStyle: ChatWallpaperStyle) {
+    if (!thread || appearanceBusy || wallpaperStyle === 'photo') return;
+    setAppearanceBusy(true);
+    setAppearanceError('');
+    try {
+      await writeChatAppearance(currentUserId, thread.id, { ...threadAppearance, wallpaperStyle, wallpaperUri: null });
+      const previousWallpaperUri = threadAppearance.wallpaperUri;
+      setThreadAppearance(current => ({ ...current, wallpaperStyle, wallpaperUri: null }));
+      try {
+        deleteSavedWallpaper(previousWallpaperUri);
+      } catch {
+        setAppearanceError('Wallpaper changed, but its saved photo could not be deleted from this device.');
+      }
+    } catch (issue) {
+      setAppearanceError(issue instanceof Error ? issue.message : 'Unable to save this wallpaper choice.');
+    } finally {
+      setAppearanceBusy(false);
     }
   }
 
@@ -582,6 +717,12 @@ function MessagesScreen({
     return name.toLowerCase().includes(search.trim().toLowerCase());
   });
   const inboxUnreadCount = messages.reduce((total, conversation) => total + conversation.unreadCount, 0);
+  const activeChatTheme = chatThemes[threadAppearance.theme];
+  const bubbleShape = bubbleShapeFor(threadAppearance.bubbleStyle);
+  const activeWallpaperOption = chatWallpaperOptions.find(option => option.id === threadAppearance.wallpaperStyle);
+  const activeWallpaperSource = threadAppearance.wallpaperStyle === 'photo'
+    ? threadAppearance.wallpaperUri ? { uri: threadAppearance.wallpaperUri } : null
+    : activeWallpaperOption?.source ?? null;
 
   return (
     <View style={styles.screen}>
@@ -719,51 +860,168 @@ function MessagesScreen({
                 <Text style={styles.modalSubtitle}>@{thread?.person.username}</Text>
               </View>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close conversation" onPress={() => setThread(null)} style={styles.modalClose}>
-              <Text style={styles.modalCloseText}>×</Text>
-            </Pressable>
-          </View>
-          {threadError ? <Text accessibilityRole="alert" style={styles.inlineError}>{threadError}</Text> : null}
-          <ScrollView contentContainerStyle={styles.threadMessages}>
-            {threadMessages.length ? [...threadMessages].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(message => {
-              const mine = message.senderId === currentUserId;
-              return (
-                <View key={message.id} style={[styles.messageBubble, mine ? styles.messageBubbleMine : styles.messageBubbleOther]}>
-                  <Text style={[styles.messageText, mine && styles.messageTextMine]}>{message.text}</Text>
-                  <Text style={[styles.messageTime, mine && styles.messageTimeMine]}>
-                    {new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-                  </Text>
-                </View>
-              );
-            }) : (
-              <View style={styles.emptyState}>
-                <Text style={styles.emptyTitle}>Say hello</Text>
-                <Text style={styles.emptySubtitle}>Your conversation starts with your first message.</Text>
-              </View>
-            )}
-          </ScrollView>
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <View style={styles.messageComposer}>
-              <TextInput
-                value={threadText}
-                onChangeText={setThreadText}
-                placeholder="Write a message…"
-                placeholderTextColor={colors.muted}
-                style={styles.composerInput}
-                multiline
-                maxLength={4000}
-              />
+            <View style={styles.threadHeaderActions}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Send message"
-                disabled={threadBusy || !threadText.trim()}
-                onPress={() => void sendThreadMessage()}
-                style={[styles.sendButton, (threadBusy || !threadText.trim()) && styles.buttonDisabled]}
+                accessibilityLabel={threadSettingsOpen ? 'Close chat appearance settings' : 'Customize chat appearance'}
+                onPress={() => {
+                  setThreadSettingsOpen(open => !open);
+                  setAppearanceError('');
+                }}
+                style={styles.modalClose}
               >
-                <Text style={styles.sendButtonText}>{threadBusy ? '…' : '➤'}</Text>
+                <MaterialCommunityIcons name={threadSettingsOpen ? 'check' : 'palette-outline'} size={21} color={colors.deep} />
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close conversation" onPress={() => setThread(null)} style={styles.modalClose}>
+                <Text style={styles.modalCloseText}>×</Text>
               </Pressable>
             </View>
-          </KeyboardAvoidingView>
+          </View>
+          {threadSettingsOpen ? (
+            <ScrollView contentContainerStyle={styles.appearancePanel}>
+              <Text style={styles.appearanceTitle}>Chat appearance</Text>
+              <Text style={styles.appearanceDescription}>These choices apply only to this conversation and stay on this device.</Text>
+              {appearanceError ? <Text accessibilityRole="alert" style={styles.inlineError}>{appearanceError}</Text> : null}
+              <Text style={styles.appearanceSectionTitle}>Bubble style</Text>
+              {bubbleStyles.map(option => (
+                <Pressable
+                  key={option.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: threadAppearance.bubbleStyle === option.id, disabled: appearanceBusy }}
+                  disabled={appearanceBusy}
+                  onPress={() => void updateThreadAppearance({ bubbleStyle: option.id })}
+                  style={[styles.bubbleStyleOption, threadAppearance.bubbleStyle === option.id && styles.appearanceOptionSelected]}
+                >
+                  <View style={[styles.bubbleStylePreview, bubbleShapeFor(option.id), { backgroundColor: activeChatTheme.outgoing }]} />
+                  <View style={styles.appearanceOptionText}>
+                    <Text style={styles.appearanceOptionTitle}>{option.label}</Text>
+                    <Text style={styles.appearanceOptionDescription}>{option.description}</Text>
+                  </View>
+                  {threadAppearance.bubbleStyle === option.id ? <MaterialCommunityIcons name="check-circle" size={20} color={colors.deep} /> : null}
+                </Pressable>
+              ))}
+              <Text style={styles.appearanceSectionTitle}>Chat theme</Text>
+              <View style={styles.chatThemeGrid}>
+                {(Object.keys(chatThemes) as ChatTheme[]).map(theme => (
+                  <Pressable
+                    key={theme}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${chatThemes[theme].label} theme`}
+                    accessibilityState={{ selected: threadAppearance.theme === theme, disabled: appearanceBusy }}
+                    disabled={appearanceBusy}
+                    onPress={() => void updateThreadAppearance({ theme })}
+                    style={[styles.chatThemeOption, threadAppearance.theme === theme && styles.appearanceOptionSelected]}
+                  >
+                    <View style={styles.chatThemeSwatches}>
+                      <View style={[styles.chatThemeSwatch, { backgroundColor: chatThemes[theme].outgoing }]} />
+                      <View style={[styles.chatThemeSwatch, styles.chatThemeIncomingSwatch, { backgroundColor: chatThemes[theme].incoming }]} />
+                    </View>
+                    <Text style={styles.appearanceOptionTitle}>{chatThemes[theme].label}</Text>
+                    {threadAppearance.theme === theme ? <MaterialCommunityIcons name="check-circle" size={17} color={colors.deep} /> : null}
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={styles.appearanceSectionTitle}>Default wallpapers</Text>
+              <Text style={styles.appearanceDescription}>New chats start with the pastel pattern. Choose either built-in style, or turn the wallpaper off for this chat.</Text>
+              <View style={styles.wallpaperGrid}>
+                {chatWallpaperOptions.map(option => (
+                  <Pressable
+                    key={option.id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: threadAppearance.wallpaperStyle === option.id, disabled: appearanceBusy }}
+                    disabled={appearanceBusy}
+                    onPress={() => void updateThreadWallpaperStyle(option.id)}
+                    style={[styles.wallpaperOption, threadAppearance.wallpaperStyle === option.id && styles.appearanceOptionSelected]}
+                  >
+                    {option.source ? (
+                      <Image source={option.source} style={styles.wallpaperPreview} resizeMode="cover" />
+                    ) : (
+                      <View style={styles.noWallpaperPreview}>
+                        <MaterialCommunityIcons name="image-off-outline" size={24} color={colors.muted} />
+                      </View>
+                    )}
+                    <View style={styles.wallpaperOptionFooter}>
+                      <Text style={styles.appearanceOptionTitle}>{option.label}</Text>
+                      {threadAppearance.wallpaperStyle === option.id ? <MaterialCommunityIcons name="check-circle" size={18} color={colors.deep} /> : null}
+                    </View>
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={styles.appearanceSectionTitle}>Your own wallpaper</Text>
+              <Text style={styles.appearanceDescription}>Optional. A selected photo is saved in this app on your device and is not uploaded.</Text>
+              <View style={styles.wallpaperActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={appearanceBusy}
+                  onPress={() => void chooseThreadWallpaper()}
+                  style={[styles.wallpaperButton, appearanceBusy && styles.buttonDisabled]}
+                >
+                  <MaterialCommunityIcons name="image-plus-outline" size={19} color={colors.deep} />
+                  <Text style={styles.wallpaperButtonText}>{appearanceBusy ? 'Saving…' : threadAppearance.wallpaperStyle === 'photo' ? 'Change photo' : 'Choose photo'}</Text>
+                </Pressable>
+              </View>
+            </ScrollView>
+          ) : (
+            <>
+              {threadError ? <Text accessibilityRole="alert" style={styles.inlineError}>{threadError}</Text> : null}
+              <View style={[styles.threadCanvas, { backgroundColor: activeChatTheme.canvas }]}>
+                {activeWallpaperSource ? (
+                  <Image source={activeWallpaperSource} style={[StyleSheet.absoluteFill, styles.threadWallpaperImage]} resizeMode="cover" />
+                ) : null}
+                {activeWallpaperSource ? <View pointerEvents="none" style={styles.wallpaperScrim} /> : null}
+                <ScrollView contentContainerStyle={styles.threadMessages}>
+                  {threadMessages.length ? [...threadMessages].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(message => {
+                    const mine = message.senderId === currentUserId;
+                    return (
+                      <View
+                        key={message.id}
+                        style={[
+                          styles.messageBubble,
+                          bubbleShape,
+                          mine
+                            ? { alignSelf: 'flex-end', backgroundColor: activeChatTheme.outgoing }
+                            : { alignSelf: 'flex-start', backgroundColor: activeChatTheme.incoming, borderWidth: 1, borderColor: activeChatTheme.incomingBorder },
+                          threadAppearance.bubbleStyle === 'sharp' && mine ? { borderColor: 'rgba(255,255,255,0.65)', borderWidth: 1 } : null,
+                        ]}
+                      >
+                        <Text style={[styles.messageText, { color: mine ? activeChatTheme.outgoingText : activeChatTheme.incomingText }]}>{message.text}</Text>
+                        <Text style={[styles.messageTime, { color: mine ? '#EAF8FF' : colors.muted }]}>
+                          {new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                        </Text>
+                      </View>
+                    );
+                  }) : (
+                    <View style={styles.emptyState}>
+                      <Text style={styles.emptyTitle}>Say hello</Text>
+                      <Text style={styles.emptySubtitle}>Your conversation starts with your first message.</Text>
+                    </View>
+                  )}
+                </ScrollView>
+              </View>
+              <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+                <View style={[styles.messageComposer, { backgroundColor: activeChatTheme.canvas }]}>
+                  <TextInput
+                    value={threadText}
+                    onChangeText={setThreadText}
+                    placeholder="Write a message…"
+                    placeholderTextColor={colors.muted}
+                    style={styles.composerInput}
+                    multiline
+                    maxLength={4000}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Send message"
+                    disabled={threadBusy || !threadText.trim()}
+                    onPress={() => void sendThreadMessage()}
+                    style={[styles.sendButton, { backgroundColor: activeChatTheme.outgoing }, (threadBusy || !threadText.trim()) && styles.buttonDisabled]}
+                  >
+                    <Text style={styles.sendButtonText}>{threadBusy ? '…' : '➤'}</Text>
+                  </Pressable>
+                </View>
+              </KeyboardAvoidingView>
+            </>
+          )}
         </SafeAreaView>
       </Modal>
     </View>
@@ -1545,16 +1803,18 @@ const styles = StyleSheet.create({
   newConversationLabel: { color: colors.white, fontSize: 13, fontWeight: '800' },
   modalScreen: { flex: 1, backgroundColor: colors.background },
   modalHeader: { minHeight: 76, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: colors.border },
+  threadHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   modalTitle: { color: colors.text, fontSize: 19, fontWeight: '900' },
   modalSubtitle: { color: colors.secondary, fontSize: 12, marginTop: 4 },
   modalClose: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
   modalCloseText: { color: colors.secondary, fontSize: 28, lineHeight: 32 },
   threadHeading: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   threadHeadingText: { marginLeft: 12 },
+  threadCanvas: { flex: 1, overflow: 'hidden' },
+  threadWallpaperImage: { opacity: 0.84 },
+  wallpaperScrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(255,255,255,0.28)' },
   threadMessages: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 16, paddingVertical: 18, gap: 10 },
   messageBubble: { maxWidth: '84%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
-  messageBubbleMine: { alignSelf: 'flex-end', backgroundColor: colors.deep, borderBottomRightRadius: 5 },
-  messageBubbleOther: { alignSelf: 'flex-start', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, borderBottomLeftRadius: 5 },
   messageText: { color: colors.text, fontSize: 14, lineHeight: 20 },
   messageTextMine: { color: colors.white },
   messageTime: { color: colors.muted, fontSize: 10, textAlign: 'right', marginTop: 5 },
@@ -1563,6 +1823,29 @@ const styles = StyleSheet.create({
   composerInput: { flex: 1, minHeight: 46, maxHeight: 120, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12, color: colors.text, fontSize: 14 },
   sendButton: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.deep },
   sendButtonText: { color: colors.white, fontSize: 19, fontWeight: '800' },
+  appearancePanel: { padding: 20, paddingBottom: 36 },
+  appearanceTitle: { color: colors.text, fontSize: 22, fontWeight: '900' },
+  appearanceDescription: { color: colors.secondary, fontSize: 13, lineHeight: 19, marginTop: 6 },
+  appearanceSectionTitle: { color: colors.text, fontSize: 15, fontWeight: '800', marginTop: 24, marginBottom: 10 },
+  bubbleStyleOption: { minHeight: 70, flexDirection: 'row', alignItems: 'center', padding: 12, marginBottom: 8, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
+  bubbleStylePreview: { width: 42, height: 28, marginRight: 12 },
+  appearanceOptionSelected: { borderColor: colors.deep, backgroundColor: '#F0F9FF' },
+  appearanceOptionText: { flex: 1 },
+  appearanceOptionTitle: { color: colors.text, fontSize: 13, fontWeight: '800' },
+  appearanceOptionDescription: { color: colors.secondary, fontSize: 11, marginTop: 3 },
+  chatThemeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chatThemeOption: { flexGrow: 1, flexBasis: '47%', minHeight: 74, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  chatThemeSwatches: { flexDirection: 'row', alignItems: 'center' },
+  chatThemeSwatch: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: 'rgba(16,42,67,0.12)' },
+  chatThemeIncomingSwatch: { marginLeft: -7, marginTop: 10 },
+  wallpaperActions: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 12 },
+  wallpaperButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.pale, borderRadius: 13, paddingHorizontal: 15 },
+  wallpaperButtonText: { color: colors.deep, fontSize: 13, fontWeight: '800' },
+  wallpaperGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  wallpaperOption: { flexGrow: 1, flexBasis: '46%', minWidth: 140, overflow: 'hidden', borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
+  wallpaperPreview: { width: '100%', height: 118, backgroundColor: colors.background },
+  noWallpaperPreview: { width: '100%', height: 118, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9' },
+  wallpaperOptionFooter: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10 },
   conversationRow: { height: 78, backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center' },
   conversationAvatar: { width: 54, height: 54, alignItems: 'center', justifyContent: 'center' },
   avatarUnreadBadge: { position: 'absolute', top: -1, right: -1, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: colors.error, borderWidth: 1.5, borderColor: colors.white, alignItems: 'center', justifyContent: 'center' },
