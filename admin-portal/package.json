@@ -7,7 +7,8 @@
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "preview:mobile": "vite --config vite.mobile-preview.config.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

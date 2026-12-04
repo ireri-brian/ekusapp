@@ -17,7 +17,7 @@ describe('AuthService', () => {
     process.env.JWT_ACCESS_SECRET = 'test-secret-with-more-than-thirty-two-characters';
   });
 
-  it('creates new students as pending and assigns only the student role', async () => {
+  it('automatically verifies new students and assigns only the student role', async () => {
     prisma.user.findFirst.mockResolvedValue(null);
     prisma.user.create.mockImplementation(async ({ data }) => ({
       id: 'student-id',
@@ -33,10 +33,10 @@ describe('AuthService', () => {
       displayName: 'Student One',
     });
 
-    expect(result.status).toBe(MembershipStatus.PENDING);
+    expect(result.status).toBe(MembershipStatus.VERIFIED);
     expect(prisma.user.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
-        status: MembershipStatus.PENDING,
+        status: MembershipStatus.VERIFIED,
         roles: { create: { role: RoleName.STUDENT } },
       }),
     }));

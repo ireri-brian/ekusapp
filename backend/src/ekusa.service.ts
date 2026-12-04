@@ -32,16 +32,90 @@ export class EkusaService {
     });
   }
 
-  forumFeed(take = 25) {
+  forumFeed(take = 25, userId?: string, category?: string) {
     return this.prisma.forumPost.findMany({
-      where: { deletedAt: null },
+      where: { deletedAt: null, ...(category && category !== 'All' ? { category } : {}) },
       include: {
         author: { select: { id: true, username: true, profile: { select: { displayName: true, avatarUrl: true } } } },
         forumCategory: true,
         _count: { select: { comments: true, reactions: true } },
+        reactions: { where: { userId: userId || '' }, select: { id: true } },
       },
       orderBy: { createdAt: 'desc' },
       take,
+    });
+  }
+
+  async createForumPost(userId: string, title: string, body: string, category: string) {
+    const categoryName = category.trim();
+    const categoryRow = await this.prisma.forumCategory.findFirst({
+      where: { name: categoryName, isActive: true },
+      select: { id: true },
+    });
+    return this.prisma.forumPost.create({
+      data: {
+        authorId: userId,
+        title: title.trim(),
+        body: body.trim(),
+        category: categoryName,
+        ...(categoryRow ? { categoryId: categoryRow.id } : {}),
+      },
+      include: {
+        author: { select: { id: true, username: true, profile: { select: { displayName: true, avatarUrl: true } } } },
+        forumCategory: true,
+        _count: { select: { comments: true, reactions: true } },
+        reactions: { where: { userId }, select: { id: true } },
+      },
+    });
+  }
+
+  async forumComments(postId: string) {
+    const post = await this.prisma.forumPost.findFirst({
+      where: { id: postId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!post) throw new NotFoundException('Forum post not found.');
+    return this.prisma.forumComment.findMany({
+      where: { postId },
+      include: {
+        author: { select: { id: true, username: true, profile: { select: { displayName: true, avatarUrl: true } } } },
+      },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+    });
+  }
+
+  async createForumComment(userId: string, postId: string, body: string) {
+    const post = await this.prisma.forumPost.findFirst({
+      where: { id: postId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!post) throw new NotFoundException('Forum post not found.');
+    return this.prisma.forumComment.create({
+      data: { postId, authorId: userId, body: body.trim() },
+      include: {
+        author: { select: { id: true, username: true, profile: { select: { displayName: true, avatarUrl: true } } } },
+      },
+    });
+  }
+
+  async toggleForumReaction(userId: string, postId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const post = await tx.forumPost.findFirst({
+        where: { id: postId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!post) throw new NotFoundException('Forum post not found.');
+      const existing = await tx.forumReaction.findUnique({
+        where: { postId_userId_type: { postId, userId, type: 'LIKE' } },
+        select: { id: true },
+      });
+      if (existing) {
+        await tx.forumReaction.delete({ where: { id: existing.id } });
+        return { liked: false };
+      }
+      await tx.forumReaction.create({ data: { postId, userId, type: 'LIKE' } });
+      return { liked: true };
     });
   }
 
@@ -67,6 +141,37 @@ export class EkusaService {
       participants: members.map(({ user }) => user),
       lastMessage: messages[0] || null,
     }));
+  }
+
+  conversationRecipients(userId: string, search = '') {
+    const query = search.trim();
+    return this.prisma.user.findMany({
+      where: {
+        id: { not: userId },
+        status: MembershipStatus.VERIFIED,
+        profile: { isNot: null },
+        blocksMade: { none: { blockedId: userId } },
+        blocksReceived: { none: { blockerId: userId } },
+        ...(query
+          ? {
+              OR: [
+                { username: { contains: query, mode: 'insensitive' as const } },
+                { profile: { is: { displayName: { contains: query, mode: 'insensitive' as const } } } },
+                { profile: { is: { course: { contains: query, mode: 'insensitive' as const } } } },
+              ],
+            }
+          : {}),
+      },
+      select: {
+        id: true,
+        username: true,
+        profile: {
+          select: { displayName: true, course: true, academicYear: true, avatarUrl: true },
+        },
+      },
+      orderBy: { username: 'asc' },
+      take: 100,
+    });
   }
 
   async openConversation(userId: string, targetId: string) {

@@ -4,3 +4,4 @@ dist/
 *.error
 *.log
 *.ire
+.env.production

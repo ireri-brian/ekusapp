@@ -1,7 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  Image,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
   Pressable,
+  Platform,
   SafeAreaView,
   ScrollView,
   StatusBar,
@@ -10,6 +13,9 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { api } from './src/api/client';
+import { AuthProvider, useAuth } from './src/auth/AuthProvider';
+import type { UserProfile } from './src/auth/types';
 
 const colors = {
   primary: '#38BDF8',
@@ -36,7 +42,257 @@ const tabs: { name: Tab; icon: IconName }[] = [
   { name: 'Connect', icon: '✦' },
 ];
 
-const apiBase = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
+function AuthScreen() {
+  const { login, register, startupError } = useAuth();
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [course, setCourse] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(startupError);
+  const [registrationMessage, setRegistrationMessage] = useState('');
+
+  async function submit() {
+    setError('');
+    setBusy(true);
+    try {
+      if (mode === 'login') {
+        await login(email.trim(), password);
+        setPassword('');
+        return;
+      }
+      if (password.length < 12) throw new Error('Use a password with at least 12 characters.');
+      if (password !== confirmPassword) throw new Error('The passwords do not match.');
+      setRegistrationMessage(await register({
+        email: email.trim(),
+        username: username.trim(),
+        password,
+        displayName: displayName.trim(),
+        ...(course.trim() ? { course: course.trim() } : {}),
+      }));
+      setPassword('');
+      setConfirmPassword('');
+      setMode('login');
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Unable to continue. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <SafeAreaView style={styles.app}>
+      <StatusBar barStyle="dark-content" />
+      <KeyboardAvoidingView style={styles.authKeyboard} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.authScroll} keyboardShouldPersistTaps="handled">
+          <View style={styles.authBrand}>
+            <View style={styles.authLogo}><Text style={styles.authLogoText}>E</Text></View>
+            <Text style={styles.brandText}>EKUSA</Text>
+            <Text style={styles.authSubtitle}>Your campus community, together.</Text>
+          </View>
+          <View style={styles.authCard}>
+            <Text style={styles.authTitle}>{mode === 'login' ? 'Welcome back' : 'Join EKUSA'}</Text>
+            <Text style={styles.authDescription}>
+              {mode === 'login'
+                ? 'Sign in to continue to your community.'
+                : 'Create your account and start using the EKUSA community.'}
+            </Text>
+            {registrationMessage ? (
+              <View style={styles.pendingNotice}>
+                <Text style={styles.pendingTitle}>Account created</Text>
+                <Text style={styles.pendingCopy}>{registrationMessage}</Text>
+              </View>
+            ) : null}
+            {error ? <Text accessibilityRole="alert" style={styles.formError}>{error}</Text> : null}
+            {mode === 'register' ? (
+              <>
+                <TextInput
+                  accessibilityLabel="Display name"
+                  autoCapitalize="words"
+                  onChangeText={setDisplayName}
+                  placeholder="Your name"
+                  placeholderTextColor={colors.muted}
+                  style={styles.authInput}
+                  value={displayName}
+                />
+                <TextInput
+                  accessibilityLabel="Username"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  onChangeText={setUsername}
+                  placeholder="Username"
+                  placeholderTextColor={colors.muted}
+                  style={styles.authInput}
+                  value={username}
+                />
+              </>
+            ) : null}
+            <TextInput
+              accessibilityLabel="Email address"
+              autoCapitalize="none"
+              autoComplete="email"
+              autoCorrect={false}
+              keyboardType="email-address"
+              onChangeText={setEmail}
+              placeholder="Email address"
+              placeholderTextColor={colors.muted}
+              style={styles.authInput}
+              textContentType="emailAddress"
+              value={email}
+            />
+            {mode === 'register' ? (
+              <TextInput
+                accessibilityLabel="Course (optional)"
+                autoCapitalize="words"
+                onChangeText={setCourse}
+                placeholder="Course (optional)"
+                placeholderTextColor={colors.muted}
+                style={styles.authInput}
+                value={course}
+              />
+            ) : null}
+            <TextInput
+              accessibilityLabel="Password"
+              autoCapitalize="none"
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              onChangeText={setPassword}
+              placeholder="Password (12+ characters)"
+              placeholderTextColor={colors.muted}
+              secureTextEntry
+              style={styles.authInput}
+              textContentType={mode === 'login' ? 'password' : 'newPassword'}
+              value={password}
+            />
+            {mode === 'register' ? (
+              <TextInput
+                accessibilityLabel="Confirm password"
+                autoCapitalize="none"
+                autoComplete="new-password"
+                onChangeText={setConfirmPassword}
+                placeholder="Confirm password"
+                placeholderTextColor={colors.muted}
+                secureTextEntry
+                style={styles.authInput}
+                textContentType="newPassword"
+                value={confirmPassword}
+              />
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => void submit()}
+              style={[styles.authSubmit, busy && styles.buttonDisabled]}
+            >
+              {busy
+                ? <ActivityIndicator color={colors.white} />
+                : <Text style={styles.authSubmitText}>{mode === 'login' ? 'Sign in' : 'Create account'}</Text>}
+            </Pressable>
+            <View style={styles.authSwitchRow}>
+              <Text style={styles.authSwitchText}>{mode === 'login' ? 'New to EKUSA?' : 'Already registered?'}</Text>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => {
+                  setError('');
+                  setMode(mode === 'login' ? 'register' : 'login');
+                }}
+              >
+                <Text style={styles.authSwitchAction}>{mode === 'login' ? ' Create account' : ' Sign in'}</Text>
+              </Pressable>
+            </View>
+          </View>
+          <Text style={styles.authFootnote}>Membership access is managed by EKUSA administrators.</Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+function StartupScreen() {
+  const { startupError, retryInitialization, logout } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function retry() {
+    setBusy(true);
+    setError('');
+    try {
+      await retryInitialization();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function signOut() {
+    setBusy(true);
+    setError('');
+    try {
+      await logout();
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Could not sign out from the server.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <SafeAreaView style={styles.app}>
+      <StatusBar barStyle="dark-content" />
+      <View style={styles.statusScreen}>
+        <Text style={styles.authTitle}>Could not restore your sign-in</Text>
+        <Text style={styles.statusCopy}>{error || startupError}</Text>
+        <Pressable disabled={busy} onPress={() => void retry()} style={styles.authSubmit}>
+          <Text style={styles.authSubmitText}>{busy ? 'Please wait…' : 'Try again'}</Text>
+        </Pressable>
+        <Pressable disabled={busy} onPress={() => void signOut()} style={styles.secondaryButton}>
+          <Text style={styles.secondaryButtonText}>Sign out</Text>
+        </Pressable>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+function PendingMembershipScreen({ profile }: { profile: UserProfile }) {
+  const { logout } = useAuth();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function signOut() {
+    setBusy(true);
+    setError('');
+    try {
+      await logout();
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Could not sign out from the server.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <SafeAreaView style={styles.app}>
+      <StatusBar barStyle="dark-content" />
+      <View style={styles.statusScreen}>
+        <View style={styles.pendingIcon}><Text style={styles.pendingIconText}>…</Text></View>
+        <Text style={styles.authTitle}>
+          {profile.status === 'PENDING' ? 'Membership under review' : 'Account access suspended'}
+        </Text>
+        <Text style={styles.statusCopy}>
+          {profile.status === 'PENDING'
+            ? `Hi ${profile.profile?.displayName || profile.username}. Your account is waiting for EKUSA administrator approval. You can sign in again after your membership is verified.`
+            : 'This account cannot access the student app. Please contact EKUSA administration if you believe this is a mistake.'}
+        </Text>
+        {error ? <Text accessibilityRole="alert" style={styles.formError}>{error}</Text> : null}
+        <Pressable disabled={busy} onPress={() => void signOut()} style={styles.authSubmit}>
+          <Text style={styles.authSubmitText}>{busy ? 'Signing out…' : 'Sign out'}</Text>
+        </Pressable>
+      </View>
+    </SafeAreaView>
+  );
+}
 
 function Avatar({ size = 44, name = 'N' }: { size?: number; name?: string }) {
   return (
@@ -72,16 +328,19 @@ function SectionHeader({ title, action }: { title: string; action?: string }) {
   );
 }
 
-function HomeScreen({ setTab }: { setTab: (tab: Tab) => void }) {
+function HomeScreen({ setTab, displayName }: { setTab: (tab: Tab) => void; displayName: string }) {
   const [home, setHome] = useState<any>(null);
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
-    fetch(`${apiBase}/home`).then(r => r.json()).then(setHome).catch(() => setHome({ announcements: [], events: [], discussions: [] }));
+    api.request<any>('/home')
+      .then(setHome)
+      .catch(issue => setLoadError(issue instanceof Error ? issue.message : 'Unable to load the home feed.'));
   }, []);
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-      <ScreenHeader title="Neema" subtitle="Good morning, Neema" notification />
+      <ScreenHeader title={displayName} subtitle={`Welcome, ${displayName}`} notification />
       <View style={styles.welcomeCard}>
         <View style={{ flex: 1 }}>
           <Text style={styles.welcomeEyebrow}>EKUSA COMMUNITY</Text>
@@ -91,6 +350,7 @@ function HomeScreen({ setTab }: { setTab: (tab: Tab) => void }) {
         <View style={styles.welcomeOrb}><Text style={{ fontSize: 38 }}>✦</Text></View>
       </View>
 
+      {loadError ? <Text accessibilityRole="alert" style={styles.inlineError}>{loadError}</Text> : null}
       <SectionHeader title="Announcements" action="View all" />
       {home?.announcements?.length ? home.announcements.map((a: any) => (
         <Pressable key={a.id} style={styles.announcementCard} onPress={() => setTab('Messages')}>
@@ -138,14 +398,136 @@ function HomeScreen({ setTab }: { setTab: (tab: Tab) => void }) {
   );
 }
 
-function MessagesScreen() {
+type ConversationPerson = {
+  id: string;
+  username: string;
+  profile: { displayName: string; course: string | null; academicYear: string | null; avatarUrl: string | null } | null;
+};
+
+type ConversationItem = {
+  id: string;
+  participants: ConversationPerson[];
+  lastMessage: { text: string; createdAt: string } | null;
+};
+
+type ThreadMessage = {
+  id: string;
+  senderId: string;
+  text: string;
+  createdAt: string;
+  sender?: { id: string; username: string; profile: { displayName: string } | null };
+};
+
+function MessagesScreen({ currentUserId }: { currentUserId: string }) {
   const [inner, setInner] = useState<'Inbox' | 'Forum' | 'Announcements'>('Inbox');
   const [search, setSearch] = useState('');
-  const [messages, setMessages] = useState<any[]>([]);
+  const [messages, setMessages] = useState<ConversationItem[]>([]);
+  const [loadError, setLoadError] = useState('');
+  const [loadingInbox, setLoadingInbox] = useState(true);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [people, setPeople] = useState<ConversationPerson[]>([]);
+  const [peopleSearch, setPeopleSearch] = useState('');
+  const [loadingPeople, setLoadingPeople] = useState(false);
+  const [startingWith, setStartingWith] = useState('');
+  const [pickerError, setPickerError] = useState('');
+  const [thread, setThread] = useState<{ id: string; person: ConversationPerson } | null>(null);
+  const [threadMessages, setThreadMessages] = useState<ThreadMessage[]>([]);
+  const [threadText, setThreadText] = useState('');
+  const [threadBusy, setThreadBusy] = useState(false);
+  const [threadError, setThreadError] = useState('');
+  const peopleRequestId = useRef(0);
 
-  useEffect(() => {
-    fetch(`${apiBase}/conversations`).then(r => r.json()).then(d => setMessages(Array.isArray(d) ? d : d.data || [])).catch(() => setMessages([]));
-  }, []);
+  async function loadInbox() {
+    setLoadError('');
+    setLoadingInbox(true);
+    try {
+      const rows = await api.request<ConversationItem[]>('/conversations');
+      setMessages(rows);
+    } catch (issue) {
+      setLoadError(issue instanceof Error ? issue.message : 'Unable to load conversations.');
+    } finally {
+      setLoadingInbox(false);
+    }
+  }
+
+  useEffect(() => { void loadInbox(); }, []);
+
+  async function loadPeople(query = '') {
+    const requestId = ++peopleRequestId.current;
+    setLoadingPeople(true);
+    setPickerError('');
+    try {
+      const suffix = query.trim() ? `?search=${encodeURIComponent(query.trim())}` : '';
+      const rows = await api.request<ConversationPerson[]>(`/conversation-recipients${suffix}`);
+      if (requestId === peopleRequestId.current) setPeople(rows);
+    } catch (issue) {
+      if (requestId === peopleRequestId.current) {
+        setPickerError(issue instanceof Error ? issue.message : 'Unable to load available students.');
+      }
+    } finally {
+      if (requestId === peopleRequestId.current) setLoadingPeople(false);
+    }
+  }
+
+  async function showPeoplePicker() {
+    setPeopleSearch('');
+    setPickerOpen(true);
+    await loadPeople();
+  }
+
+  async function openThread(person: ConversationPerson) {
+    setStartingWith(person.id);
+    setPickerError('');
+    try {
+      const conversation = await api.request<{ id: string }>('/conversations', {
+        method: 'POST',
+        body: JSON.stringify({ targetUserId: person.id }),
+      });
+      setPickerOpen(false);
+      setThread({ id: conversation.id, person });
+      setThreadError('');
+      setThreadMessages(await api.request<ThreadMessage[]>(`/conversations/${conversation.id}/messages`));
+      await loadInbox();
+    } catch (issue) {
+      setPickerError(issue instanceof Error ? issue.message : 'Unable to start this conversation.');
+    } finally {
+      setStartingWith('');
+    }
+  }
+
+  async function sendThreadMessage() {
+    const text = threadText.trim();
+    if (!thread || !text || threadBusy) return;
+    setThreadBusy(true);
+    setThreadError('');
+    try {
+      const sent = await api.request<ThreadMessage>('/messages', {
+        method: 'POST',
+        body: JSON.stringify({ conversationId: thread.id, text }),
+      });
+      setThreadMessages(current => [...current, sent]);
+      setThreadText('');
+      await loadInbox();
+    } catch (issue) {
+      setThreadError(issue instanceof Error ? issue.message : 'Unable to send your message.');
+    } finally {
+      setThreadBusy(false);
+    }
+  }
+
+  function displayPerson(person: ConversationPerson) {
+    return person.profile?.displayName || person.username;
+  }
+
+  function otherParticipant(conversation: ConversationItem) {
+    return conversation.participants.find(person => person.id !== currentUserId) || conversation.participants[0];
+  }
+
+  const visibleConversations = messages.filter(conversation => {
+    const person = otherParticipant(conversation);
+    const name = person ? `${displayPerson(person)} ${person.username}` : '';
+    return name.toLowerCase().includes(search.trim().toLowerCase());
+  });
 
   return (
     <View style={styles.screen}>
@@ -160,28 +542,452 @@ function MessagesScreen() {
       {inner === 'Inbox' ? (
         <>
           <View style={styles.searchBox}><Text style={styles.searchIcon}>⌕</Text><TextInput value={search} onChangeText={setSearch} placeholder="Search conversations" placeholderTextColor={colors.muted} style={styles.searchInput} /></View>
-          <ScrollView contentContainerStyle={styles.listContent}>
-            {messages.length ? messages.map((c: any) => (
-              <Pressable key={c.id} style={styles.conversationRow}>
-                <Avatar name={c.name || 'E'} size={50} />
-                <View style={{ flex: 1, marginLeft: 12 }}>
-                  <View style={styles.rowBetween}><Text style={styles.rowTitle}>{c.name}</Text><Text style={styles.cardMeta}>Now</Text></View>
-                  <Text numberOfLines={1} style={styles.cardBody}>{c.preview || 'Start a conversation'}</Text>
-                </View>
-              </Pressable>
-            )) : <View style={styles.emptyState}><View style={styles.emptyIcon}><Text style={{ fontSize: 30 }}>◫</Text></View><Text style={styles.emptyTitle}>No conversations yet</Text><Text style={styles.emptySubtitle}>Discover a student to start chatting.</Text></View>}
+          {loadError ? <Text accessibilityRole="alert" style={styles.inlineError}>{loadError}</Text> : null}
+          <ScrollView contentContainerStyle={[styles.listContent, styles.inboxListContent]}>
+            {loadingInbox ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
+            {!loadingInbox && visibleConversations.length ? visibleConversations.map(conversation => {
+              const person = otherParticipant(conversation);
+              if (!person) return null;
+              return (
+                <Pressable key={conversation.id} style={styles.conversationRow} onPress={() => void openThread(person)}>
+                  <Avatar name={displayPerson(person)} size={50} />
+                  <View style={{ flex: 1, marginLeft: 12 }}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.rowTitle}>{displayPerson(person)}</Text>
+                      <Text style={styles.cardMeta}>{conversation.lastMessage ? new Date(conversation.lastMessage.createdAt).toLocaleDateString() : ''}</Text>
+                    </View>
+                    <Text numberOfLines={1} style={styles.cardBody}>{conversation.lastMessage?.text || 'Start a conversation'}</Text>
+                  </View>
+                </Pressable>
+              );
+            }) : null}
+            {!loadingInbox && !visibleConversations.length && !loadError ? (
+              <View style={styles.emptyState}>
+                <View style={styles.emptyIcon}><Text style={{ fontSize: 30 }}>◫</Text></View>
+                <Text style={styles.emptyTitle}>{search ? 'No matching conversations' : 'No conversations yet'}</Text>
+                <Text style={styles.emptySubtitle}>{search ? 'Try another name or username.' : 'Tap the button below to message a student.'}</Text>
+              </View>
+            ) : null}
           </ScrollView>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Start a conversation"
+            onPress={() => void showPeoplePicker()}
+            style={styles.newConversationButton}
+          >
+            <Text style={styles.newConversationIcon}>＋</Text>
+            <Text style={styles.newConversationLabel}>New message</Text>
+          </Pressable>
         </>
       ) : inner === 'Forum' ? (
-        <ScrollView contentContainerStyle={styles.listContent}>
-          <Pressable style={styles.createPost}><Text style={{ color: colors.secondary }}>Share something with EKUSA…</Text><View style={styles.postButton}><Text style={{ color: colors.white, fontWeight: '800' }}>Post</Text></View></Pressable>
-          <View style={styles.emptyState}><View style={styles.emptyIcon}><Text style={{ fontSize: 30 }}>◫</Text></View><Text style={styles.emptyTitle}>The forum is quiet</Text><Text style={styles.emptySubtitle}>Be the first to start a discussion.</Text></View>
-        </ScrollView>
+        <ForumSection />
       ) : (
         <ScrollView contentContainerStyle={styles.listContent}>
           <View style={styles.emptyState}><View style={styles.emptyIcon}><Text style={{ fontSize: 30 }}>♢</Text></View><Text style={styles.emptyTitle}>All caught up</Text><Text style={styles.emptySubtitle}>Official EKUSA updates will appear here.</Text></View>
         </ScrollView>
       )}
+      <Modal visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
+        <SafeAreaView style={styles.modalScreen}>
+          <View style={styles.modalHeader}>
+            <View>
+              <Text style={styles.modalTitle}>New conversation</Text>
+              <Text style={styles.modalSubtitle}>Choose an EKUSA student to message</Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setPickerOpen(false)} style={styles.modalClose}>
+              <Text style={styles.modalCloseText}>×</Text>
+            </Pressable>
+          </View>
+          <View style={styles.searchBox}>
+            <Text style={styles.searchIcon}>⌕</Text>
+            <TextInput
+              value={peopleSearch}
+              onChangeText={value => {
+                setPeopleSearch(value);
+                void loadPeople(value);
+              }}
+              placeholder="Search name, username or course"
+              placeholderTextColor={colors.muted}
+              style={styles.searchInput}
+              autoCapitalize="none"
+            />
+          </View>
+          {pickerError ? <Text accessibilityRole="alert" style={styles.inlineError}>{pickerError}</Text> : null}
+          {loadingPeople ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
+          <ScrollView contentContainerStyle={styles.listContent}>
+            {!loadingPeople && people.map(person => (
+              <Pressable
+                key={person.id}
+                accessibilityRole="button"
+                disabled={Boolean(startingWith)}
+                onPress={() => void openThread(person)}
+                style={styles.conversationRow}
+              >
+                <Avatar name={displayPerson(person)} size={48} />
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <Text style={styles.rowTitle}>{displayPerson(person)}</Text>
+                  <Text style={styles.cardMeta}>
+                    {[person.profile?.course, person.profile?.academicYear, `@${person.username}`].filter(Boolean).join(' · ')}
+                  </Text>
+                </View>
+                {startingWith === person.id
+                  ? <ActivityIndicator color={colors.deep} />
+                  : <Text style={styles.chevron}>›</Text>}
+              </Pressable>
+            ))}
+            {!loadingPeople && !people.length && !pickerError ? (
+              <View style={styles.emptyState}>
+                <Text style={styles.emptyTitle}>No students found</Text>
+                <Text style={styles.emptySubtitle}>Try a different search.</Text>
+              </View>
+            ) : null}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+      <Modal visible={Boolean(thread)} animationType="slide" onRequestClose={() => setThread(null)}>
+        <SafeAreaView style={styles.modalScreen}>
+          <View style={styles.modalHeader}>
+            <View style={styles.threadHeading}>
+              <Avatar name={thread ? displayPerson(thread.person) : 'E'} size={42} />
+              <View style={styles.threadHeadingText}>
+                <Text style={styles.modalTitle}>{thread ? displayPerson(thread.person) : ''}</Text>
+                <Text style={styles.modalSubtitle}>@{thread?.person.username}</Text>
+              </View>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close conversation" onPress={() => setThread(null)} style={styles.modalClose}>
+              <Text style={styles.modalCloseText}>×</Text>
+            </Pressable>
+          </View>
+          {threadError ? <Text accessibilityRole="alert" style={styles.inlineError}>{threadError}</Text> : null}
+          <ScrollView contentContainerStyle={styles.threadMessages}>
+            {threadMessages.length ? [...threadMessages].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(message => {
+              const mine = message.senderId === currentUserId;
+              return (
+                <View key={message.id} style={[styles.messageBubble, mine ? styles.messageBubbleMine : styles.messageBubbleOther]}>
+                  <Text style={[styles.messageText, mine && styles.messageTextMine]}>{message.text}</Text>
+                  <Text style={[styles.messageTime, mine && styles.messageTimeMine]}>
+                    {new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                  </Text>
+                </View>
+              );
+            }) : (
+              <View style={styles.emptyState}>
+                <Text style={styles.emptyTitle}>Say hello</Text>
+                <Text style={styles.emptySubtitle}>Your conversation starts with your first message.</Text>
+              </View>
+            )}
+          </ScrollView>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <View style={styles.messageComposer}>
+              <TextInput
+                value={threadText}
+                onChangeText={setThreadText}
+                placeholder="Write a message…"
+                placeholderTextColor={colors.muted}
+                style={styles.composerInput}
+                multiline
+                maxLength={4000}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Send message"
+                disabled={threadBusy || !threadText.trim()}
+                onPress={() => void sendThreadMessage()}
+                style={[styles.sendButton, (threadBusy || !threadText.trim()) && styles.buttonDisabled]}
+              >
+                <Text style={styles.sendButtonText}>{threadBusy ? '…' : '➤'}</Text>
+              </Pressable>
+            </View>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </Modal>
+    </View>
+  );
+}
+
+type ForumAuthor = {
+  id: string;
+  username: string;
+  profile: { displayName: string | null; avatarUrl: string | null } | null;
+};
+
+type ForumPostItem = {
+  id: string;
+  title: string;
+  body: string;
+  category: string;
+  createdAt: string;
+  author: ForumAuthor;
+  _count: { comments: number; reactions: number };
+  reactions: { id: string }[];
+};
+
+type ForumCommentItem = {
+  id: string;
+  body: string;
+  createdAt: string;
+  author: ForumAuthor;
+};
+
+const forumCategories = ['All', 'General', 'Academic', 'Events', 'Opportunities'] as const;
+
+function ForumSection() {
+  const [posts, setPosts] = useState<ForumPostItem[]>([]);
+  const [category, setCategory] = useState<string>('All');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [postTitle, setPostTitle] = useState('');
+  const [postBody, setPostBody] = useState('');
+  const [postCategory, setPostCategory] = useState<string>('General');
+  const [publishing, setPublishing] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [activePost, setActivePost] = useState<ForumPostItem | null>(null);
+  const [comments, setComments] = useState<ForumCommentItem[]>([]);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentsError, setCommentsError] = useState('');
+  const [commentText, setCommentText] = useState('');
+  const [sendingComment, setSendingComment] = useState(false);
+  const [reactionBusy, setReactionBusy] = useState<Set<string>>(new Set());
+
+  async function loadPosts(selectedCategory = category) {
+    setLoadError('');
+    setLoading(true);
+    try {
+      const suffix = selectedCategory === 'All' ? '' : `?category=${encodeURIComponent(selectedCategory)}`;
+      setPosts(await api.request<ForumPostItem[]>(`/forum/posts${suffix}`));
+    } catch (issue) {
+      setLoadError(issue instanceof Error ? issue.message : 'Unable to load forum discussions.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { void loadPosts(category); }, [category]);
+
+  async function publishPost() {
+    setFormError('');
+    const title = postTitle.trim();
+    const body = postBody.trim();
+    if (title.length < 3) {
+      setFormError('Add a title with at least 3 characters.');
+      return;
+    }
+    if (!body) {
+      setFormError('Write something before publishing.');
+      return;
+    }
+    setPublishing(true);
+    try {
+      await api.request<ForumPostItem>('/forum/posts', {
+        method: 'POST',
+        body: JSON.stringify({ title, body, category: postCategory }),
+      });
+      setPostTitle('');
+      setPostBody('');
+      setPostCategory('General');
+      setCreateOpen(false);
+      if (category !== 'All' && category !== postCategory) setCategory('All');
+      else await loadPosts(category);
+    } catch (issue) {
+      setFormError(issue instanceof Error ? issue.message : 'Unable to publish your discussion.');
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  async function openPost(post: ForumPostItem) {
+    setActivePost(post);
+    setComments([]);
+    setCommentsError('');
+    setCommentsLoading(true);
+    try {
+      setComments(await api.request<ForumCommentItem[]>(`/forum/posts/${post.id}/comments`));
+    } catch (issue) {
+      setCommentsError(issue instanceof Error ? issue.message : 'Unable to load replies.');
+    } finally {
+      setCommentsLoading(false);
+    }
+  }
+
+  async function submitComment() {
+    const body = commentText.trim();
+    if (!activePost || !body || sendingComment) return;
+    setSendingComment(true);
+    setCommentsError('');
+    try {
+      const comment = await api.request<ForumCommentItem>(`/forum/posts/${activePost.id}/comments`, {
+        method: 'POST',
+        body: JSON.stringify({ body }),
+      });
+      setComments(current => [...current, comment]);
+      setCommentText('');
+      setActivePost(current => current ? {
+        ...current,
+        _count: { ...current._count, comments: current._count.comments + 1 },
+      } : current);
+      await loadPosts(category);
+    } catch (issue) {
+      setCommentsError(issue instanceof Error ? issue.message : 'Unable to add your reply.');
+    } finally {
+      setSendingComment(false);
+    }
+  }
+
+  async function toggleLike(post: ForumPostItem) {
+    if (reactionBusy.has(post.id)) return;
+    setReactionBusy(current => new Set(current).add(post.id));
+    setLoadError('');
+    try {
+      const result = await api.request<{ liked: boolean }>(`/forum/posts/${post.id}/reaction`, { method: 'POST' });
+      setPosts(current => current.map(item => item.id === post.id ? {
+        ...item,
+        reactions: result.liked ? [{ id: 'current-user' }] : [],
+        _count: { ...item._count, reactions: Math.max(0, item._count.reactions + (result.liked ? 1 : -1)) },
+      } : item));
+      setActivePost(current => current?.id === post.id ? {
+        ...current,
+        reactions: result.liked ? [{ id: 'current-user' }] : [],
+        _count: { ...current._count, reactions: Math.max(0, current._count.reactions + (result.liked ? 1 : -1)) },
+      } : current);
+    } catch (issue) {
+      setLoadError(issue instanceof Error ? issue.message : 'Unable to update your reaction.');
+    } finally {
+      setReactionBusy(current => {
+        const next = new Set(current);
+        next.delete(post.id);
+        return next;
+      });
+    }
+  }
+
+  function displayAuthor(author: ForumAuthor) {
+    return author.profile?.displayName || author.username;
+  }
+
+  return (
+    <View style={styles.forumContainer}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.forumFilters}>
+        {forumCategories.map(item => (
+          <Pressable key={item} onPress={() => setCategory(item)} style={[styles.filterChip, category === item && styles.filterChipActive]}>
+            <Text style={[styles.filterText, category === item && styles.filterTextActive]}>{item}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+      <ScrollView contentContainerStyle={styles.forumList}>
+        <Pressable accessibilityRole="button" onPress={() => { setFormError(''); setCreateOpen(true); }} style={styles.createPost}>
+          <Text style={styles.createPostPrompt}>Start a discussion…</Text>
+          <View style={styles.postButton}><Text style={{ color: colors.white, fontWeight: '800' }}>＋ Post</Text></View>
+        </Pressable>
+        {loadError ? (
+          <View>
+            <Text accessibilityRole="alert" style={styles.inlineError}>{loadError}</Text>
+            <Pressable onPress={() => void loadPosts()} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Try again</Text></Pressable>
+          </View>
+        ) : null}
+        {loading ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
+        {!loading && !loadError && posts.map(post => {
+          const liked = post.reactions.length > 0;
+          return (
+            <View key={post.id} style={styles.forumPostCard}>
+              <View style={styles.forumPostHeader}>
+                <Avatar name={displayAuthor(post.author)} size={40} />
+                <View style={styles.forumAuthorInfo}>
+                  <Text style={styles.rowTitle}>{displayAuthor(post.author)}</Text>
+                  <Text style={styles.cardMeta}>@{post.author.username} · {new Date(post.createdAt).toLocaleDateString()}</Text>
+                </View>
+                <View style={styles.forumCategory}><Text style={styles.forumCategoryText}>{post.category || 'General'}</Text></View>
+              </View>
+              <Text style={styles.forumPostTitle}>{post.title}</Text>
+              <Text style={styles.forumPostBody}>{post.body}</Text>
+              <View style={styles.forumActions}>
+                <Pressable accessibilityRole="button" accessibilityLabel={liked ? 'Unlike post' : 'Like post'} disabled={reactionBusy.has(post.id)} onPress={() => void toggleLike(post)} style={styles.forumAction}>
+                  <Text style={[styles.forumActionText, liked && styles.forumActionLiked]}>{liked ? '♥' : '♡'} {post._count.reactions}</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={() => void openPost(post)} style={styles.forumAction}>
+                  <Text style={styles.forumActionText}>◌ {post._count.comments} replies</Text>
+                </Pressable>
+              </View>
+            </View>
+          );
+        })}
+        {!loading && !loadError && posts.length === 0 ? (
+          <View style={styles.emptyState}>
+            <View style={styles.emptyIcon}><Text style={{ fontSize: 30 }}>◫</Text></View>
+            <Text style={styles.emptyTitle}>No discussions yet</Text>
+            <Text style={styles.emptySubtitle}>Be the first to share something with EKUSA.</Text>
+          </View>
+        ) : null}
+      </ScrollView>
+
+      <Modal visible={createOpen} animationType="slide" onRequestClose={() => setCreateOpen(false)}>
+        <SafeAreaView style={styles.modalScreen}>
+          <View style={styles.modalHeader}>
+            <View><Text style={styles.modalTitle}>Start a discussion</Text><Text style={styles.modalSubtitle}>Share a question, idea or update</Text></View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setCreateOpen(false)} style={styles.modalClose}><Text style={styles.modalCloseText}>×</Text></Pressable>
+          </View>
+          <ScrollView contentContainerStyle={styles.forumForm}>
+            {formError ? <Text accessibilityRole="alert" style={styles.inlineError}>{formError}</Text> : null}
+            <Text style={styles.formLabel}>Category</Text>
+            <View style={styles.forumCategoryOptions}>
+              {forumCategories.slice(1).map(item => (
+                <Pressable key={item} onPress={() => setPostCategory(item)} style={[styles.filterChip, postCategory === item && styles.filterChipActive]}>
+                  <Text style={[styles.filterText, postCategory === item && styles.filterTextActive]}>{item}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <TextInput value={postTitle} onChangeText={setPostTitle} placeholder="Discussion title" placeholderTextColor={colors.muted} maxLength={120} style={styles.forumInput} />
+            <TextInput value={postBody} onChangeText={setPostBody} placeholder="What would you like to discuss?" placeholderTextColor={colors.muted} maxLength={4000} multiline textAlignVertical="top" style={[styles.forumInput, styles.forumBodyInput]} />
+            <Pressable accessibilityRole="button" disabled={publishing} onPress={() => void publishPost()} style={[styles.authSubmit, publishing && styles.buttonDisabled]}>
+              {publishing ? <ActivityIndicator color={colors.white} /> : <Text style={styles.authSubmitText}>Publish discussion</Text>}
+            </Pressable>
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+
+      <Modal visible={Boolean(activePost)} animationType="slide" onRequestClose={() => setActivePost(null)}>
+        <SafeAreaView style={styles.modalScreen}>
+          <View style={styles.modalHeader}>
+            <View><Text style={styles.modalTitle}>Discussion</Text><Text style={styles.modalSubtitle}>Replies from the EKUSA community</Text></View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close discussion" onPress={() => setActivePost(null)} style={styles.modalClose}><Text style={styles.modalCloseText}>×</Text></Pressable>
+          </View>
+          {activePost ? (
+            <ScrollView contentContainerStyle={styles.forumList}>
+              <View style={styles.forumPostCard}>
+                <View style={styles.forumPostHeader}>
+                  <Avatar name={displayAuthor(activePost.author)} size={40} />
+                  <View style={styles.forumAuthorInfo}>
+                    <Text style={styles.rowTitle}>{displayAuthor(activePost.author)}</Text>
+                    <Text style={styles.cardMeta}>@{activePost.author.username} · {new Date(activePost.createdAt).toLocaleDateString()}</Text>
+                  </View>
+                </View>
+                <Text style={styles.forumPostTitle}>{activePost.title}</Text>
+                <Text style={styles.forumPostBody}>{activePost.body}</Text>
+              </View>
+              <Text style={styles.sectionTitle}>Replies ({activePost._count.comments})</Text>
+              {commentsError ? <Text accessibilityRole="alert" style={styles.inlineError}>{commentsError}</Text> : null}
+              {commentsLoading ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
+              {!commentsLoading && comments.map(comment => (
+                <View key={comment.id} style={styles.forumComment}>
+                  <View style={styles.forumCommentHeader}>
+                    <Text style={styles.rowTitle}>{displayAuthor(comment.author)}</Text>
+                    <Text style={styles.cardMeta}>{new Date(comment.createdAt).toLocaleDateString()}</Text>
+                  </View>
+                  <Text style={styles.forumPostBody}>{comment.body}</Text>
+                </View>
+              ))}
+              {!commentsLoading && !comments.length && !commentsError ? <Text style={styles.emptyText}>No replies yet. Start the conversation.</Text> : null}
+            </ScrollView>
+          ) : null}
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <View style={styles.messageComposer}>
+              <TextInput value={commentText} onChangeText={setCommentText} placeholder="Write a reply…" placeholderTextColor={colors.muted} style={styles.composerInput} multiline maxLength={2000} />
+              <Pressable accessibilityRole="button" accessibilityLabel="Send reply" disabled={sendingComment || !commentText.trim()} onPress={() => void submitComment()} style={[styles.sendButton, (sendingComment || !commentText.trim()) && styles.buttonDisabled]}>
+                {sendingComment ? <ActivityIndicator color={colors.white} /> : <Text style={styles.sendButtonText}>➤</Text>}
+              </Pressable>
+            </View>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </Modal>
     </View>
   );
 }
@@ -189,9 +995,12 @@ function MessagesScreen() {
 function EventsScreen() {
   const [events, setEvents] = useState<any[]>([]);
   const [filter, setFilter] = useState('Upcoming');
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
-    fetch(`${apiBase}/events`).then(r => r.json()).then(d => setEvents(Array.isArray(d) ? d : d.data || [])).catch(() => setEvents([]));
+    api.request<any>('/events')
+      .then(d => setEvents(Array.isArray(d) ? d : d.data || []))
+      .catch(issue => setLoadError(issue instanceof Error ? issue.message : 'Unable to load events.'));
   }, []);
 
   return (
@@ -203,6 +1012,7 @@ function EventsScreen() {
         ))}
       </View>
       <ScrollView contentContainerStyle={styles.listContent}>
+        {loadError ? <Text accessibilityRole="alert" style={styles.inlineError}>{loadError}</Text> : null}
         {events.length ? events.map(event => (
           <Pressable key={event.id} style={styles.eventListCard}>
             <View style={styles.eventPosterLarge}><Text style={styles.eventPosterText}>{event.title[0]}</Text></View>
@@ -219,21 +1029,58 @@ function EventsScreen() {
   );
 }
 
-function ProfileScreen() {
+function ProfileScreen({ profile }: { profile: UserProfile }) {
+  const { logout, reloadProfile } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const displayName = profile.profile?.displayName || profile.username;
+  const course = profile.profile?.course || 'EKUSA member';
+  const initials = displayName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('');
+
+  async function refresh() {
+    setBusy(true);
+    setError('');
+    try {
+      await reloadProfile();
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Unable to refresh your profile.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function signOut() {
+    setBusy(true);
+    setError('');
+    try {
+      await logout();
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Signed out locally, but the server could not be reached.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.scrollContent}>
-      <ScreenHeader title="Profile" subtitle="My EKUSA" />
+      <ScreenHeader title={displayName} subtitle="My EKUSA" />
       <View style={styles.profileCard}>
-        <Avatar size={82} name="Neema" />
-        <Text style={styles.profileName}>Neema Njeri</Text>
-        <Text style={styles.profileHandle}>@neema • Computer Science</Text>
+        <Avatar size={82} name={initials || displayName} />
+        <Text style={styles.profileName}>{displayName}</Text>
+        <Text style={styles.profileHandle}>@{profile.username} · {course}</Text>
+        <Text style={styles.profileEmail}>{profile.email}</Text>
         <View style={styles.memberPill}><View style={styles.memberDot} /><Text style={styles.memberText}>Verified EKUSA member</Text></View>
       </View>
+      {profile.profile?.bio ? <Text style={styles.profileBio}>{profile.profile.bio}</Text> : null}
+      {error ? <Text accessibilityRole="alert" style={styles.inlineError}>{error}</Text> : null}
+      <Pressable disabled={busy} onPress={() => void refresh()} style={styles.secondaryButton}>
+        <Text style={styles.secondaryButtonText}>{busy ? 'Please wait…' : 'Refresh profile'}</Text>
+      </Pressable>
       {[
-        ['○', 'Edit profile', 'Personal details and bio'],
-        ['◈', 'Privacy', 'Visibility and blocking'],
-        ['♢', 'Notifications', 'Alerts and quiet hours'],
-        ['⌘', 'Account security', 'Password and sessions'],
+        ['○', 'Interests', profile.profile?.interests?.length ? profile.profile.interests.join(', ') : 'No interests added'],
+        ['◈', 'Discoverability', profile.profile?.isDiscoverable ? 'Your profile can be discovered' : 'Your profile is hidden'],
+        ['♢', 'Membership', profile.status === 'VERIFIED' ? 'Verified member' : 'Membership pending'],
+        ['⌘', 'Account', profile.email],
       ].map(([icon, title, subtitle]) => (
         <Pressable key={title} style={styles.settingRow}>
           <View style={styles.settingIcon}><Text style={{ color: colors.deep, fontSize: 17 }}>{icon}</Text></View>
@@ -241,6 +1088,9 @@ function ProfileScreen() {
           <Text style={styles.chevron}>›</Text>
         </Pressable>
       ))}
+      <Pressable accessibilityRole="button" disabled={busy} onPress={() => void signOut()} style={styles.signOutButton}>
+        <Text style={styles.signOutText}>{busy ? 'Please wait…' : 'Sign out'}</Text>
+      </Pressable>
     </ScrollView>
   );
 }
@@ -278,16 +1128,43 @@ function ConnectScreen() {
   );
 }
 
-export default function App() {
+function AuthenticatedApp() {
+  const { initializing, startupError, session, profile } = useAuth();
   const [tab, setTab] = useState<Tab>('Home');
+
+  if (initializing) {
+    return (
+      <SafeAreaView style={styles.app}>
+        <StatusBar barStyle="dark-content" />
+        <View style={styles.statusScreen}>
+          <ActivityIndicator color={colors.deep} size="large" />
+          <Text style={styles.statusCopy}>Loading your EKUSA account…</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+  if (session && startupError) return <StartupScreen />;
+  if (!session) return <AuthScreen />;
+  if (!profile) {
+    return (
+      <SafeAreaView style={styles.app}>
+        <StatusBar barStyle="dark-content" />
+        <View style={styles.statusScreen}>
+          <ActivityIndicator color={colors.deep} size="large" />
+          <Text style={styles.statusCopy}>Loading your profile…</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+  if (profile.status !== 'VERIFIED') return <PendingMembershipScreen profile={profile} />;
 
   return (
     <SafeAreaView style={styles.app}>
       <StatusBar barStyle="dark-content" />
-      {tab === 'Home' && <HomeScreen setTab={setTab} />}
-      {tab === 'Messages' && <MessagesScreen />}
+      {tab === 'Home' && <HomeScreen setTab={setTab} displayName={profile.profile?.displayName || profile.username} />}
+      {tab === 'Messages' && <MessagesScreen currentUserId={profile.id} />}
       {tab === 'Events' && <EventsScreen />}
-      {tab === 'Profile' && <ProfileScreen />}
+      {tab === 'Profile' && <ProfileScreen profile={profile} />}
       {tab === 'Connect' && <ConnectScreen />}
       <View style={styles.tabBar}>
         {tabs.map(item => {
@@ -305,8 +1182,48 @@ export default function App() {
   );
 }
 
+export default function App() {
+  return (
+    <AuthProvider>
+      <AuthenticatedApp />
+    </AuthProvider>
+  );
+}
+
 const styles = StyleSheet.create({
   app: { flex: 1, backgroundColor: colors.background },
+  authKeyboard: { flex: 1 },
+  authScroll: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22, paddingVertical: 28 },
+  authBrand: { alignItems: 'center', marginBottom: 24 },
+  authLogo: { width: 58, height: 58, borderRadius: 20, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  authLogoText: { color: colors.white, fontSize: 32, fontWeight: '900' },
+  authSubtitle: { color: colors.secondary, fontSize: 14, marginTop: 6 },
+  authCard: { backgroundColor: colors.white, borderRadius: 24, borderWidth: 1, borderColor: colors.border, padding: 22 },
+  authTitle: { color: colors.text, fontSize: 24, fontWeight: '900', textAlign: 'center' },
+  authDescription: { color: colors.secondary, fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 8, marginBottom: 18 },
+  authInput: { minHeight: 50, color: colors.text, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: '#FBFDFF', paddingHorizontal: 14, marginTop: 10, fontSize: 15 },
+  authSubmit: { minHeight: 50, borderRadius: 14, backgroundColor: colors.deep, alignItems: 'center', justifyContent: 'center', marginTop: 16, paddingHorizontal: 16 },
+  authSubmitText: { color: colors.white, fontSize: 15, fontWeight: '800' },
+  buttonDisabled: { opacity: 0.65 },
+  authSwitchRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 18 },
+  authSwitchText: { color: colors.secondary, fontSize: 13 },
+  authSwitchAction: { color: colors.deep, fontSize: 13, fontWeight: '800' },
+  authFootnote: { color: colors.muted, fontSize: 12, textAlign: 'center', marginTop: 20 },
+  formError: { color: colors.error, backgroundColor: '#FEF2F2', borderRadius: 10, padding: 11, marginTop: 10, fontSize: 13, lineHeight: 18 },
+  pendingNotice: { backgroundColor: '#F0FDF4', borderRadius: 12, padding: 12, marginBottom: 8 },
+  pendingTitle: { color: '#166534', fontWeight: '800', fontSize: 14 },
+  pendingCopy: { color: '#166534', fontSize: 13, lineHeight: 18, marginTop: 4 },
+  statusScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
+  statusCopy: { color: colors.secondary, fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 12 },
+  pendingIcon: { width: 66, height: 66, borderRadius: 33, backgroundColor: '#FEF3C7', alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
+  pendingIconText: { color: '#92400E', fontSize: 30, fontWeight: '900' },
+  secondaryButton: { minHeight: 46, borderRadius: 13, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', marginTop: 10, paddingHorizontal: 16, backgroundColor: colors.white },
+  secondaryButtonText: { color: colors.deep, fontWeight: '800', fontSize: 14 },
+  inlineError: { color: colors.error, backgroundColor: '#FEF2F2', borderRadius: 10, padding: 10, marginBottom: 8, fontSize: 13 },
+  profileEmail: { color: colors.muted, fontSize: 12, marginTop: 5 },
+  profileBio: { color: colors.secondary, fontSize: 14, lineHeight: 20, paddingHorizontal: 8, paddingVertical: 12 },
+  signOutButton: { minHeight: 50, borderRadius: 14, backgroundColor: '#FEF2F2', alignItems: 'center', justifyContent: 'center', marginTop: 20 },
+  signOutText: { color: colors.error, fontSize: 14, fontWeight: '800' },
   screen: { flex: 1, backgroundColor: colors.background },
   scrollContent: { paddingHorizontal: 20, paddingBottom: 24 },
   screenHeader: { height: 82, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 8 },
@@ -352,6 +1269,53 @@ const styles = StyleSheet.create({
   searchIcon: { color: colors.muted, fontSize: 20, marginRight: 8 },
   searchInput: { flex: 1, color: colors.text },
   listContent: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24, gap: 10 },
+  forumContainer: { flex: 1 },
+  forumFilters: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 4, gap: 8 },
+  forumList: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 28, gap: 10 },
+  forumPostCard: { backgroundColor: colors.white, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 15 },
+  forumPostHeader: { flexDirection: 'row', alignItems: 'center' },
+  forumAuthorInfo: { flex: 1, marginLeft: 10 },
+  forumCategory: { backgroundColor: colors.pale, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 6, marginLeft: 6 },
+  forumCategoryText: { color: colors.deep, fontSize: 10, fontWeight: '800' },
+  forumPostTitle: { color: colors.text, fontSize: 17, fontWeight: '900', marginTop: 14 },
+  forumPostBody: { color: colors.secondary, fontSize: 14, lineHeight: 21, marginTop: 7 },
+  forumActions: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.border, marginTop: 14, paddingTop: 10, gap: 20 },
+  forumAction: { paddingVertical: 5, paddingRight: 6 },
+  forumActionText: { color: colors.secondary, fontSize: 13, fontWeight: '700' },
+  forumActionLiked: { color: colors.error },
+  createPostPrompt: { color: colors.secondary, flex: 1 },
+  forumForm: { paddingHorizontal: 20, paddingVertical: 18 },
+  formLabel: { color: colors.text, fontSize: 13, fontWeight: '800', marginBottom: 8 },
+  forumCategoryOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
+  forumInput: { minHeight: 52, color: colors.text, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.white, paddingHorizontal: 14, marginTop: 10, fontSize: 15 },
+  forumBodyInput: { minHeight: 180, paddingVertical: 14 },
+  forumComment: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 13 },
+  forumCommentHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  inboxListContent: { paddingBottom: 94 },
+  inboxLoader: { marginTop: 20 },
+  newConversationButton: { position: 'absolute', right: 20, bottom: 18, minHeight: 54, borderRadius: 27, paddingHorizontal: 18, backgroundColor: colors.deep, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, elevation: 5, shadowColor: '#102A43', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
+  newConversationIcon: { color: colors.white, fontSize: 24, fontWeight: '500', lineHeight: 28 },
+  newConversationLabel: { color: colors.white, fontSize: 13, fontWeight: '800' },
+  modalScreen: { flex: 1, backgroundColor: colors.background },
+  modalHeader: { minHeight: 76, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: colors.border },
+  modalTitle: { color: colors.text, fontSize: 19, fontWeight: '900' },
+  modalSubtitle: { color: colors.secondary, fontSize: 12, marginTop: 4 },
+  modalClose: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
+  modalCloseText: { color: colors.secondary, fontSize: 28, lineHeight: 32 },
+  threadHeading: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+  threadHeadingText: { marginLeft: 12 },
+  threadMessages: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 16, paddingVertical: 18, gap: 10 },
+  messageBubble: { maxWidth: '84%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
+  messageBubbleMine: { alignSelf: 'flex-end', backgroundColor: colors.deep, borderBottomRightRadius: 5 },
+  messageBubbleOther: { alignSelf: 'flex-start', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, borderBottomLeftRadius: 5 },
+  messageText: { color: colors.text, fontSize: 14, lineHeight: 20 },
+  messageTextMine: { color: colors.white },
+  messageTime: { color: colors.muted, fontSize: 10, textAlign: 'right', marginTop: 5 },
+  messageTimeMine: { color: '#D8F1FF' },
+  messageComposer: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.border },
+  composerInput: { flex: 1, minHeight: 46, maxHeight: 120, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12, color: colors.text, fontSize: 14 },
+  sendButton: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.deep },
+  sendButtonText: { color: colors.white, fontSize: 19, fontWeight: '800' },
   conversationRow: { height: 78, backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   rowTitle: { color: colors.text, fontSize: 15, fontWeight: '800' },

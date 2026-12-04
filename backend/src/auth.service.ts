@@ -30,7 +30,7 @@ export class AuthService {
         email,
         username,
         passwordHash: await hash(input.password, { type: 2 }),
-        status: MembershipStatus.PENDING,
+        status: MembershipStatus.VERIFIED,
         roles: { create: { role: RoleName.STUDENT } },
         profile: {
           create: {
@@ -43,7 +43,7 @@ export class AuthService {
       select: { id: true, email: true, username: true, status: true },
     });
 
-    return { ...user, message: 'Your membership is pending administrator verification.' };
+    return { ...user, message: 'Your EKUSA account is active. You can sign in now.' };
   }
 
   async login(emailInput: string, password: string) {

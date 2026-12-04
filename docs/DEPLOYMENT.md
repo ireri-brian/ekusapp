@@ -80,7 +80,37 @@ Sign in using the seeded super-admin account. Both ports should normally stay
 **Private** in Codespaces. The API health check is at
 `/api/v1/health`; Swagger is at `/docs`.
 
+### Preview the student app in a Codespaces browser
+
+The same React Native UI can run as a web preview without building or
+installing an APK. The preview serves the static Expo web export through Vite,
+which proxies `/api` requests privately to the local API:
+
+1. In `mobile/.env.local`, set `EXPO_PUBLIC_API_URL=/api/v1`.
+2. From `mobile`, export the web bundle:
+
+   ```bash
+   npx expo export --platform web
+   ```
+
+3. From `admin-portal`, start the preview server:
+
+   ```bash
+   npm run preview:mobile
+   ```
+
+4. Forward port `8081` and open the preview.
+
+The browser session keeps tokens in memory only because browser builds do not
+use native SecureStore; refreshing the page signs the preview out. Native APK
+builds store session tokens with SecureStore.
+
 ## Build the Android debug APK
+
+The mobile app now includes account registration, password sign-in, persistent
+native refresh sessions, and a profile loaded from the API. New registrations
+are automatically verified and can sign in immediately. Administrators can
+still suspend existing accounts.
 
 1. Push the repository to GitHub.
 2. Open **Actions → Build EKUSA Android debug APK → Run workflow**.
@@ -154,8 +184,12 @@ admin publishing endpoints, portal, scheduled announcement publishing,
 database-backed public feeds, event registration, and basic persistent
 messaging endpoints are present.
 
-This is not yet a production-complete system. Mobile authentication and
-account/settings screens, complete forum and Connect flows, all messaging
-features, push delivery, object-storage uploads, deeper moderation, and
-end-to-end production tests are still required. Do not treat demo screens or
-the current Codespaces API as ready for real student use.
+This is not yet a production-complete system. Automatic registration means
+anyone who can reach the public API can create a verified student account;
+apply additional registration controls before a public launch. Profile editing
+and account settings, complete forum and Connect flows, all messaging features, push
+delivery, object-storage uploads, deeper moderation, and end-to-end
+production tests are still required. SecureStore protects native app tokens;
+web preview sessions are memory-only and are cleared when the page reloads.
+Do not treat demo screens or the current Codespaces API as ready for real
+student use.
