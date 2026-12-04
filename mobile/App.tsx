@@ -999,24 +999,29 @@ function MessagesScreen({
                 </ScrollView>
               </View>
               <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-                <View style={[styles.messageComposer, { backgroundColor: activeChatTheme.canvas }]}>
-                  <TextInput
-                    value={threadText}
-                    onChangeText={setThreadText}
-                    placeholder="Write a message…"
-                    placeholderTextColor={colors.muted}
-                    style={styles.composerInput}
-                    multiline
-                    maxLength={4000}
-                  />
+                <View style={styles.threadComposerDock}>
+                  <View style={styles.threadComposerPill}>
+                    <MaterialCommunityIcons name="emoticon-outline" size={23} color="#C6D0D5" accessibilityElementsHidden importantForAccessibility="no" />
+                    <TextInput
+                      value={threadText}
+                      onChangeText={setThreadText}
+                      placeholder="Write a message…"
+                      placeholderTextColor="#AAB6BA"
+                      style={styles.threadComposerInput}
+                      multiline
+                      maxLength={4000}
+                    />
+                  </View>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Send message"
                     disabled={threadBusy || !threadText.trim()}
                     onPress={() => void sendThreadMessage()}
-                    style={[styles.sendButton, { backgroundColor: activeChatTheme.outgoing }, (threadBusy || !threadText.trim()) && styles.buttonDisabled]}
+                    style={[styles.threadSendButton, (threadBusy || !threadText.trim()) && styles.threadSendButtonDisabled]}
                   >
-                    <Text style={styles.sendButtonText}>{threadBusy ? '…' : '➤'}</Text>
+                    {threadBusy
+                      ? <ActivityIndicator color="#172126" />
+                      : <MaterialCommunityIcons name="send" size={23} color="#172126" />}
                   </Pressable>
                 </View>
               </KeyboardAvoidingView>
@@ -1820,6 +1825,11 @@ const styles = StyleSheet.create({
   messageTime: { color: colors.muted, fontSize: 10, textAlign: 'right', marginTop: 5 },
   messageTimeMine: { color: '#D8F1FF' },
   messageComposer: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.border },
+  threadComposerDock: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 14, marginTop: 8, marginBottom: 12 },
+  threadComposerPill: { minHeight: 58, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, paddingRight: 14, borderRadius: 30, backgroundColor: '#1F292E', elevation: 5, shadowColor: '#102A43', shadowOpacity: 0.22, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+  threadComposerInput: { flex: 1, minHeight: 48, maxHeight: 120, color: colors.white, paddingVertical: 12, fontSize: 16 },
+  threadSendButton: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FDE047', elevation: 5, shadowColor: '#102A43', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+  threadSendButtonDisabled: { opacity: 0.78 },
   composerInput: { flex: 1, minHeight: 46, maxHeight: 120, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12, color: colors.text, fontSize: 14 },
   sendButton: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.deep },
   sendButtonText: { color: colors.white, fontSize: 19, fontWeight: '800' },
