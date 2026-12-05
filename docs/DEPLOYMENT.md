@@ -45,7 +45,7 @@ Edit `backend/.env` and set:
 | Variable | Production value |
 | --- | --- |
 | `NODE_ENV` | `production` |
-| `PORT` | `3001` |
+| `PORT` | `3002` |
 | `DATABASE_URL` | PostgreSQL connection string reachable from the VPS |
 | `JWT_ACCESS_SECRET` | Unique, random secret of at least 32 characters |
 | `CORS_ORIGIN` | `https://admin.example.com` |
@@ -151,11 +151,11 @@ Development can continue without changing the VPS:
    `JWT_ACCESS_SECRET`. Use `NODE_ENV=development` and keep secrets local.
 2. In `backend/`, run `npm ci`, `npx prisma migrate deploy`, `npx prisma
    generate`, then `npm run start:dev`.
-3. Forward port `3001` in Codespaces.
+3. Forward port `3002` in Codespaces.
 4. In a second terminal, set up `admin-portal/.env.local` from
    `admin-portal/.env.example`, leave `VITE_API_BASE_URL` empty, then run
    `npm ci && npm run dev` in `admin-portal/`.
-5. Forward port `5173`. Vite proxies `/api` to the API on port `3001`.
+5. Forward port `5173`. Vite proxies `/api` to the API on port `3002`.
 
 Use a development database for Codespaces where possible. Do not run
 development migrations against production from an editor session.

@@ -9,7 +9,7 @@ client state cannot grant access.
 1. Start the API and apply its PostgreSQL migrations.
 2. Copy `.env.example` to `.env.local`. Leave `VITE_API_BASE_URL` empty for
    local/Codespaces development; Vite proxies `/api` requests to the API on
-   port `3001`. For a production build, set it to the deployed API URL ending
+   port `3002`. For a production build, set it to the deployed API URL ending
    in `/api/v1`.
 3. Run:
 

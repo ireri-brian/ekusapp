@@ -1,9 +1,15 @@
-api.example.com {
-	encode zstd gzip
-	reverse_proxy api:3001
+kapi.dekutsochoiceawards.site {
+    encode zstd gzip
+    reverse_proxy api:3002
 }
 
-admin.example.com {
-	encode zstd gzip
-	reverse_proxy admin:5173
+admim.dekutsochoiceawards.site {
+    encode zstd gzip
+    reverse_proxy admin:5173
 }
+
+
+
+
+
+

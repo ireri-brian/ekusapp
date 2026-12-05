@@ -2,7 +2,7 @@ import { clearSession, readSession, writeSession } from '../auth/tokenStore';
 import type { AuthSession, RegisterInput } from '../auth/types';
 import { clearCachedResponses, readCachedResponse, writeCachedResponse } from '../offline/cache';
 
-const configuredApiBase = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001/api/v1').replace(/\/+$/, '');
+const configuredApiBase = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3002/api/v1').replace(/\/+$/, '');
 const browserHost = typeof window === 'undefined'
   ? null
   : window.location.hostname;
@@ -10,9 +10,9 @@ const codespacesHost = browserHost?.match(/^(.*)-\d+(\..+)$/);
 const apiBase = !configuredApiBase.startsWith('/')
   ? configuredApiBase
   : codespacesHost
-    ? `${window.location.protocol}//${codespacesHost[1]}-3001${codespacesHost[2]}${configuredApiBase}`
+    ? `${window.location.protocol}//${codespacesHost[1]}-3002${codespacesHost[2]}${configuredApiBase}`
     : browserHost === 'localhost' || browserHost === '127.0.0.1'
-      ? `${window.location.protocol}//${browserHost}:3001${configuredApiBase}`
+      ? `${window.location.protocol}//${browserHost}:3002${configuredApiBase}`
       : configuredApiBase;
 
 export function resolveApiAssetUrl(uri: string | null | undefined): string | null {
