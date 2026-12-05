@@ -1,4 +1,4 @@
-:8080 {
+:5173 {
 	root * /srv
 	encode zstd gzip
 	try_files {path} /index.html

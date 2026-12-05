@@ -5,5 +5,5 @@ api.example.com {
 
 admin.example.com {
 	encode zstd gzip
-	reverse_proxy admin:8080
+	reverse_proxy admin:5173
 }
