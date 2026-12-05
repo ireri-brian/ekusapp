@@ -1,0 +1,79 @@
+# EKUSA
+
+EKUSA is an Expo mobile app, a NestJS API, and a React admin portal. Local
+development in Codespaces can continue independently while the API and portal
+run on a VPS.
+
+## VPS deployment
+
+The VPS stack uses Docker Compose and Caddy for HTTPS and routing to the API
+and admin portal. Provide a PostgreSQL database (managed PostgreSQL or one
+hosted separately) and an S3-compatible object store; neither is exposed by
+this Compose stack.
+
+1. Point `api.example.com` and `admin.example.com` DNS records at the VPS.
+   Install Docker Engine and the Docker Compose plugin. Allow inbound TCP
+   ports 80 and 443 (and UDP 443 if you want HTTP/3).
+2. Clone this repository on the VPS and create `backend/.env` from
+   `backend/.env.example`. Set production values for `DATABASE_URL`,
+   `JWT_ACCESS_SECRET` (at least 32 random characters), `CORS_ORIGIN`,
+   `NODE_ENV=production`, and all `S3_*` settings. Keep secrets out of Git.
+3. Before the first deploy, back up the target database and check migration
+   status from `backend/` with `npm ci && npx prisma migrate status`. The first
+   migration creates the base schema. Do not run this deployment against a
+   database that already has tables unless its migration history has been
+   reviewed.
+4. Update the two site names in `infrastructure/Caddyfile` if you use
+   different domains. Caddy will obtain and renew HTTPS certificates
+   automatically after DNS points to the VPS and ports 80/443 are reachable.
+5. From the repository root, configure the admin portal's public API URL and
+   start the stack:
+
+   ```bash
+   cp infrastructure/.env.example infrastructure/.env
+   # Edit infrastructure/.env: VITE_API_BASE_URL=https://api.example.com/api/v1
+   docker compose --env-file infrastructure/.env \
+     -f infrastructure/docker-compose.yml up -d --build
+   ```
+
+   On startup, the API runs `prisma migrate deploy` before serving requests.
+   Migration files are in `backend/prisma/migrations/`; they are versioned
+   with the code. Review and test new migrations against a staging database
+   and take a backup before deploying them.
+6. Create the first super-admin using the temporary `INITIAL_ADMIN_*` values
+   in `backend/.env`:
+
+   ```bash
+   docker compose --env-file infrastructure/.env \
+     -f infrastructure/docker-compose.yml run --rm api npm run admin:seed
+   ```
+
+   Remove `INITIAL_ADMIN_PASSWORD` from `backend/.env` after the seed succeeds.
+   Verify `https://api.example.com/api/v1/health`, then sign in at
+   `https://admin.example.com`.
+
+The stack publishes TCP ports 80 and 443, plus UDP 443 for optional HTTP/3.
+Back up PostgreSQL and the private object-storage bucket separately. Preserve
+the `caddy_data` Docker volume so certificate state survives container
+updates. For updates, pull the desired commit on the VPS and rerun the
+`docker compose ... up -d --build` command above. Codespaces changes do not
+affect the VPS until you deploy them.
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for detailed setup, migration
+cautions, Codespaces instructions, and mobile build options.
+
+## Build a test APK with GitHub Actions
+
+Push the repository to GitHub, then open **Actions → Build EKUSA Android
+debug APK → Run workflow**. Enter the public HTTPS API base URL, ending in
+`/api/v1` (for example `https://api.example.com/api/v1`). Download and extract
+the `ekusa-debug-apk` artifact, then install `app-debug.apk` on an Android
+device. This debug APK is for testing, not Play Store distribution.
+
+## Apple / iOS builds
+
+An iOS simulator or signed iPhone build cannot be produced on this Linux VPS.
+Use a Mac with Xcode, or configure Expo Application Services (EAS) with an
+Expo project, iOS bundle identifier, Apple Developer account, and signing
+credentials. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#ios-builds) before
+setting up an iOS GitHub workflow.

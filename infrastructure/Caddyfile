@@ -1,0 +1,9 @@
+api.example.com {
+	encode zstd gzip
+	reverse_proxy api:3001
+}
+
+admin.example.com {
+	encode zstd gzip
+	reverse_proxy admin:8080
+}

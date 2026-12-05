@@ -4,9 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       api_url:
-        description: Codespaces forwarded API URL ending in /api/v1
+        description: Public HTTPS API base URL ending in /api/v1
         required: true
         type: string
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -27,15 +30,32 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Validate API URL
+        run: |
+          node -e '
+            const value = process.env.EXPO_PUBLIC_API_URL;
+            let url;
+            try {
+              url = new URL(value);
+            } catch {
+              throw new Error("Enter an absolute API URL, for example https://api.example.com/api/v1");
+            }
+            if (url.protocol !== "https:" || url.username || url.password || url.pathname.replace(/\/+$/, "") !== "/api/v1" || url.search || url.hash) {
+              throw new Error("API URL must use HTTPS and end in /api/v1 without query or fragment");
+            }
+          '
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
+          packages: platform-tools platforms;android-37 build-tools;37.0.0
       - run: npm ci
-      - run: npx expo prebuild --platform android --non-interactive
+      - run: npx expo prebuild --platform android
+        env:
+          CI: "1"
       - run: cd android && ./gradlew --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: ekusa-debug-apk
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
