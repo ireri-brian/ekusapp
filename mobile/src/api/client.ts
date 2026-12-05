@@ -2,7 +2,27 @@ import { clearSession, readSession, writeSession } from '../auth/tokenStore';
 import type { AuthSession, RegisterInput } from '../auth/types';
 import { clearCachedResponses, readCachedResponse, writeCachedResponse } from '../offline/cache';
 
-const apiBase = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001/api/v1').replace(/\/+$/, '');
+const configuredApiBase = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001/api/v1').replace(/\/+$/, '');
+const browserHost = typeof window === 'undefined'
+  ? null
+  : window.location.hostname;
+const codespacesHost = browserHost?.match(/^(.*)-\d+(\..+)$/);
+const apiBase = !configuredApiBase.startsWith('/')
+  ? configuredApiBase
+  : codespacesHost
+    ? `${window.location.protocol}//${codespacesHost[1]}-3001${codespacesHost[2]}${configuredApiBase}`
+    : browserHost === 'localhost' || browserHost === '127.0.0.1'
+      ? `${window.location.protocol}//${browserHost}:3001${configuredApiBase}`
+      : configuredApiBase;
+
+export function resolveApiAssetUrl(uri: string | null | undefined): string | null {
+  if (!uri) return null;
+  try {
+    return new URL(uri, `${apiBase}/`).toString();
+  } catch {
+    return null;
+  }
+}
 
 export class ApiError extends Error {
   constructor(
@@ -70,6 +90,9 @@ class ApiClient {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     }, { authenticated: false, retryUnauthorized: false });
+    if (!session?.accessToken || !session?.refreshToken) {
+      throw new ApiError('Unexpected response from EKUSA server. Check your API URL configuration.', 0);
+    }
     await this.setSession(session);
     return session;
   }
@@ -153,19 +176,39 @@ class ApiClient {
 
   private async fetch(path: string, init: RequestInit, authenticated: boolean): Promise<Response> {
     const headers = new Headers(init.headers);
-    if (init.body && !headers.has('Content-Type')) {
+    const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
+    if (init.body && !headers.has('Content-Type') && !isFormData) {
       headers.set('Content-Type', 'application/json');
     }
     if (authenticated && this.session?.accessToken) {
       headers.set('Authorization', `Bearer ${this.session.accessToken}`);
     }
+    const controller = typeof AbortController === 'undefined' ? null : new AbortController();
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 15000) : null;
+    if (controller && init.signal) {
+      if (init.signal.aborted) {
+        controller.abort();
+      } else {
+        init.signal.addEventListener('abort', () => controller.abort(), { once: true });
+      }
+    }
     try {
-      const response = await fetch(`${apiBase}${path}`, { ...init, headers });
+      const response = await fetch(`${apiBase}${path}`, {
+        ...init,
+        headers,
+        signal: controller ? controller.signal : init.signal,
+        credentials: typeof window === 'undefined' ? init.credentials : 'include',
+      });
       this.setOffline(false);
       return response;
-    } catch {
+    } catch (error) {
       this.setOffline(true);
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw new ApiError('Request timed out. Check your connection and make sure the EKUSA server is running.', 0);
+      }
       throw new ApiError('Could not reach EKUSA. Check your connection and try again.', 0);
+    } finally {
+      if (timeoutId !== null) clearTimeout(timeoutId);
     }
   }
 
@@ -177,6 +220,9 @@ class ApiClient {
         ? body.message.join(', ')
         : body?.message || `Request failed (${response.status}).`;
       throw new ApiError(message, response.status);
+    }
+    if (response.status !== 204 && payload === null) {
+      throw new ApiError('Received an invalid response from the EKUSA server. Check your API URL configuration.', response.status);
     }
     return payload as T;
   }

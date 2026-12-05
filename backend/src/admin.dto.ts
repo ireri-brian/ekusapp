@@ -11,12 +11,20 @@ import {
   Length,
   Max,
   Min,
+  ValidateIf,
 } from 'class-validator';
+
+function isStoredAnnouncementImage(value: unknown) {
+  return typeof value === 'string' && /^\/api\/v1\/media\/announcements\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(value);
+}
 
 export class CreateAnnouncementDto {
   @IsString() @Length(3, 160) title!: string;
   @IsString() @Length(1, 20000) body!: string;
-  @IsOptional() @IsUrl({ require_tld: false }) imageUrl?: string;
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null && !isStoredAnnouncementImage(value))
+  @IsUrl({ require_tld: false })
+  imageUrl?: string | null;
   @IsOptional() @IsBoolean() pinned?: boolean;
   @IsOptional() @IsEnum(ContentPriority) priority?: ContentPriority;
   @IsOptional() @IsIn(['ALL', 'VERIFIED', 'STUDENT', 'MODERATOR', 'ADMIN']) targetAudience?: string;
@@ -25,7 +33,10 @@ export class CreateAnnouncementDto {
 export class UpdateAnnouncementDto {
   @IsOptional() @IsString() @Length(3, 160) title?: string;
   @IsOptional() @IsString() @Length(1, 20000) body?: string;
-  @IsOptional() @IsUrl({ require_tld: false }) imageUrl?: string;
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null && !isStoredAnnouncementImage(value))
+  @IsUrl({ require_tld: false })
+  imageUrl?: string | null;
   @IsOptional() @IsBoolean() pinned?: boolean;
   @IsOptional() @IsEnum(ContentPriority) priority?: ContentPriority;
   @IsOptional() @IsIn(['ALL', 'VERIFIED', 'STUDENT', 'MODERATOR', 'ADMIN']) targetAudience?: string;

@@ -4,7 +4,15 @@
     "slug": "ekusa",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/ekusa-app-icon.png",
+    "splash": {
+      "image": "./assets/ekusa-logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFFFFF"
+    },
+    "web": {
+      "favicon": "./assets/ekusa-logo.png"
+    },
     "userInterfaceStyle": "light",
     "plugins": [
       [
@@ -28,10 +36,9 @@
     "android": {
       "package": "org.ekusa.student",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/ekusa-adaptive-icon.png",
+        "monochromeImage": "./assets/ekusa-adaptive-icon-mono.png"
       },
       "predictiveBackGestureEnabled": false
     }

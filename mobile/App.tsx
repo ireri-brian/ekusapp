@@ -19,7 +19,7 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Network from 'expo-network';
 import * as ImagePicker from 'expo-image-picker';
-import { api } from './src/api/client';
+import { api, resolveApiAssetUrl } from './src/api/client';
 import { AuthProvider, useAuth } from './src/auth/AuthProvider';
 import type { UserProfile } from './src/auth/types';
 import {
@@ -31,6 +31,8 @@ import {
 } from './src/chat/appearanceStore';
 import type { BubbleStyle, ChatAppearance, ChatTheme, ChatWallpaperStyle } from './src/chat/appearanceStore';
 import { registerOfflineBackgroundSync, syncOfflineData } from './src/offline/sync';
+
+const EKUSA_LOGO = require('./assets/ekusa-logo.png');
 
 const colors = {
   primary: '#38BDF8',
@@ -137,7 +139,7 @@ function AuthScreen() {
       <KeyboardAvoidingView style={styles.authKeyboard} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.authScroll} keyboardShouldPersistTaps="handled">
           <View style={styles.authBrand}>
-            <View style={styles.authLogo}><Text style={styles.authLogoText}>E</Text></View>
+            <Image source={EKUSA_LOGO} style={styles.authLogo} resizeMode="contain" accessibilityLabel="EKUSA logo" />
             <Text style={styles.brandText}>EKUSA</Text>
             <Text style={styles.authSubtitle}>Your campus community, together.</Text>
           </View>
@@ -342,10 +344,13 @@ function PendingMembershipScreen({ profile }: { profile: UserProfile }) {
   );
 }
 
-function Avatar({ size = 44, name = 'N' }: { size?: number; name?: string }) {
+function Avatar({ size = 44, name = 'N', uri }: { size?: number; name?: string; uri?: string | null }) {
+  const imageUri = resolveApiAssetUrl(uri);
   return (
     <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
-      <Text style={{ color: colors.deep, fontWeight: '800', fontSize: size * 0.38 }}>{name[0]}</Text>
+      {imageUri
+        ? <Image source={{ uri: imageUri }} style={[StyleSheet.absoluteFill, { borderRadius: size / 2 }]} resizeMode="cover" />
+        : <Text style={{ color: colors.deep, fontWeight: '800', fontSize: size * 0.38 }}>{name[0]}</Text>}
     </View>
   );
 }
@@ -365,9 +370,12 @@ function ScreenHeader({
 }) {
   return (
     <View style={styles.screenHeader}>
-      <View>
-        <Text style={styles.brandText}>EKUSA</Text>
-        {subtitle ? <Text style={styles.headerSubtitle}>{subtitle}</Text> : null}
+      <View style={styles.headerBrand}>
+        <Image source={EKUSA_LOGO} style={styles.headerLogo} resizeMode="contain" accessibilityLabel="EKUSA logo" />
+        <View>
+          <Text style={styles.brandText}>EKUSA</Text>
+          {subtitle ? <Text style={styles.headerSubtitle}>{subtitle}</Text> : null}
+        </View>
       </View>
       {notification ? (
         <View style={styles.headerActions}>
@@ -433,24 +441,28 @@ function HomeScreen({
           <Text style={styles.welcomeTitle}>Growing Into{'\n'}Greatness as a Team.</Text>
           <Text style={styles.welcomeCaption}>Your campus community, all in one place.</Text>
         </View>
-        <View style={styles.welcomeOrb}><Text style={{ fontSize: 38 }}>✦</Text></View>
+        <Image source={EKUSA_LOGO} style={styles.welcomeLogo} resizeMode="contain" accessibilityLabel="EKUSA logo" />
       </View>
 
       {loadError ? <Text accessibilityRole="alert" style={styles.inlineError}>{loadError}</Text> : null}
       <SectionHeader title="Announcements" action="View all" />
-      {home?.announcements?.length ? home.announcements.map((a: any) => (
-        <Pressable key={a.id} style={styles.announcementCard} onPress={() => setTab('Messages')}>
-          <View style={styles.announcementRail} />
-          <View style={{ flex: 1 }}>
-            <View style={styles.inline}>
-              <Text style={styles.officialBadge}>EKUSA OFFICIAL</Text>
-              <Text style={styles.cardMeta}>{a.publishedAt ? new Date(a.publishedAt).toLocaleDateString() : ''}</Text>
+      {home?.announcements?.length ? home.announcements.map((a: any) => {
+        const imageUri = resolveApiAssetUrl(a.imageUrl);
+        return (
+          <Pressable key={a.id} style={styles.announcementCard} onPress={() => setTab('Messages')}>
+            <View style={styles.announcementRail} />
+            <View style={styles.announcementContent}>
+              {imageUri ? <Image source={{ uri: imageUri }} style={styles.announcementImage} resizeMode="cover" /> : null}
+              <View style={styles.inline}>
+                <Text style={styles.officialBadge}>EKUSA OFFICIAL</Text>
+                <Text style={styles.cardMeta}>{a.publishedAt ? new Date(a.publishedAt).toLocaleDateString() : ''}</Text>
+              </View>
+              <Text style={styles.cardTitle}>{a.title}</Text>
+              <Text numberOfLines={2} style={styles.cardBody}>{a.body}</Text>
             </View>
-            <Text style={styles.cardTitle}>{a.title}</Text>
-            <Text numberOfLines={2} style={styles.cardBody}>{a.body}</Text>
-          </View>
-        </Pressable>
-      )) : <View style={styles.emptyCard}><Text style={styles.emptyText}>No announcements yet</Text></View>}
+          </Pressable>
+        );
+      }) : <View style={styles.emptyCard}><Text style={styles.emptyText}>No announcements yet</Text></View>}
 
       <SectionHeader title="Upcoming events" action="See all" />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalList}>
@@ -755,7 +767,7 @@ function MessagesScreen({
               return (
                 <Pressable key={conversation.id} style={styles.conversationRow} onPress={() => void openThread(person)}>
                   <View style={styles.conversationAvatar}>
-                    <Avatar name={displayPerson(person)} size={50} />
+                    <Avatar name={displayPerson(person)} size={50} uri={person.profile?.avatarUrl} />
                     {conversation.unreadCount > 0 ? (
                       <View style={styles.avatarUnreadBadge}>
                         <Text style={styles.avatarUnreadBadgeText}>{conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}</Text>
@@ -829,7 +841,7 @@ function MessagesScreen({
                 onPress={() => void openThread(person)}
                 style={styles.conversationRow}
               >
-                <Avatar name={displayPerson(person)} size={48} />
+                <Avatar name={displayPerson(person)} size={48} uri={person.profile?.avatarUrl} />
                 <View style={{ flex: 1, marginLeft: 12 }}>
                   <Text style={styles.rowTitle}>{displayPerson(person)}</Text>
                   <Text style={styles.cardMeta}>
@@ -854,7 +866,7 @@ function MessagesScreen({
         <SafeAreaView style={styles.modalScreen}>
           <View style={styles.modalHeader}>
             <View style={styles.threadHeading}>
-              <Avatar name={thread ? displayPerson(thread.person) : 'E'} size={42} />
+              <Avatar name={thread ? displayPerson(thread.person) : 'E'} size={42} uri={thread?.person.profile?.avatarUrl} />
               <View style={styles.threadHeadingText}>
                 <Text style={styles.modalTitle}>{thread ? displayPerson(thread.person) : ''}</Text>
                 <Text style={styles.modalSubtitle}>@{thread?.person.username}</Text>
@@ -1037,6 +1049,7 @@ type AnnouncementItem = {
   id: string;
   title: string;
   body: string;
+  imageUrl: string | null;
   publishedAt: string | null;
 };
 
@@ -1070,21 +1083,25 @@ function AnnouncementsSection() {
         </View>
       ) : null}
       {loading ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
-      {!loading && announcements.map(announcement => (
-        <View key={announcement.id} style={styles.announcementCard}>
-          <View style={styles.announcementRail} />
-          <View style={{ flex: 1 }}>
-            <View style={styles.inline}>
-              <Text style={styles.officialBadge}>EKUSA OFFICIAL</Text>
-              <Text style={styles.cardMeta}>
-                {announcement.publishedAt ? new Date(announcement.publishedAt).toLocaleDateString() : ''}
-              </Text>
+      {!loading && announcements.map(announcement => {
+        const imageUri = resolveApiAssetUrl(announcement.imageUrl);
+        return (
+          <View key={announcement.id} style={styles.announcementCard}>
+            <View style={styles.announcementRail} />
+            <View style={styles.announcementContent}>
+              {imageUri ? <Image source={{ uri: imageUri }} style={styles.announcementImage} resizeMode="cover" /> : null}
+              <View style={styles.inline}>
+                <Text style={styles.officialBadge}>EKUSA OFFICIAL</Text>
+                <Text style={styles.cardMeta}>
+                  {announcement.publishedAt ? new Date(announcement.publishedAt).toLocaleDateString() : ''}
+                </Text>
+              </View>
+              <Text style={styles.cardTitle}>{announcement.title}</Text>
+              <Text style={styles.cardBody}>{announcement.body}</Text>
             </View>
-            <Text style={styles.cardTitle}>{announcement.title}</Text>
-            <Text style={styles.cardBody}>{announcement.body}</Text>
           </View>
-        </View>
-      ))}
+        );
+      })}
       {!loading && !error && !announcements.length ? (
         <View style={styles.emptyState}>
           <View style={styles.emptyIcon}><Text style={{ fontSize: 30 }}>♢</Text></View>
@@ -1282,7 +1299,7 @@ function ForumSection() {
           return (
             <View key={post.id} style={styles.forumPostCard}>
               <View style={styles.forumPostHeader}>
-                <Avatar name={displayAuthor(post.author)} size={40} />
+                <Avatar name={displayAuthor(post.author)} size={40} uri={post.author.profile?.avatarUrl} />
                 <View style={styles.forumAuthorInfo}>
                   <Text style={styles.rowTitle}>{displayAuthor(post.author)}</Text>
                   <Text style={styles.cardMeta}>@{post.author.username} · {new Date(post.createdAt).toLocaleDateString()}</Text>
@@ -1346,7 +1363,7 @@ function ForumSection() {
             <ScrollView contentContainerStyle={styles.forumList}>
               <View style={styles.forumPostCard}>
                 <View style={styles.forumPostHeader}>
-                  <Avatar name={displayAuthor(activePost.author)} size={40} />
+                  <Avatar name={displayAuthor(activePost.author)} size={40} uri={activePost.author.profile?.avatarUrl} />
                   <View style={styles.forumAuthorInfo}>
                     <Text style={styles.rowTitle}>{displayAuthor(activePost.author)}</Text>
                     <Text style={styles.cardMeta}>@{activePost.author.username} · {new Date(activePost.createdAt).toLocaleDateString()}</Text>
@@ -1490,6 +1507,51 @@ function ProfileScreen({ profile }: { profile: UserProfile }) {
   const course = profile.profile?.course || 'EKUSA member';
   const initials = displayName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('');
 
+  async function changeProfilePicture() {
+    setBusy(true);
+    setError('');
+    try {
+      if (Platform.OS !== 'web') {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) throw new Error('Allow photo access to choose a profile picture.');
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.85,
+      });
+      if (result.canceled) return;
+
+      const asset = result.assets[0];
+      const formData = new FormData();
+      if (Platform.OS === 'web') {
+        let imageBlob: Blob;
+        if (asset.file) {
+          imageBlob = asset.file;
+        } else {
+          const response = await fetch(asset.uri);
+          if (!response.ok) throw new Error('Unable to read the selected image.');
+          imageBlob = await response.blob();
+        }
+        formData.append('file', imageBlob, asset.file?.name || 'profile-picture');
+      } else {
+        const nativeFormData = formData as FormData & {
+          append(name: string, value: { uri: string; name: string; type: string }): void;
+        };
+        nativeFormData.append('file', {
+          uri: asset.uri,
+          name: 'profile-picture',
+          type: asset.mimeType || 'image/jpeg',
+        });
+      }
+      await api.request('/profiles/me/avatar', { method: 'POST', body: formData });
+      await reloadProfile();
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Unable to update your profile picture.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function refresh() {
     setBusy(true);
     setError('');
@@ -1518,7 +1580,10 @@ function ProfileScreen({ profile }: { profile: UserProfile }) {
     <ScrollView style={styles.screen} contentContainerStyle={styles.scrollContent}>
       <ScreenHeader title={displayName} subtitle="My EKUSA" />
       <View style={styles.profileCard}>
-        <Avatar size={82} name={initials || displayName} />
+        <Avatar size={82} name={initials || displayName} uri={profile.profile?.avatarUrl} />
+        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void changeProfilePicture()} style={styles.profilePictureButton}>
+          <Text style={styles.profilePictureButtonText}>{busy ? 'Please wait…' : 'Change profile picture'}</Text>
+        </Pressable>
         <Text style={styles.profileName}>{displayName}</Text>
         <Text style={styles.profileHandle}>@{profile.username} · {course}</Text>
         <Text style={styles.profileEmail}>{profile.email}</Text>
@@ -1700,8 +1765,7 @@ const styles = StyleSheet.create({
   authKeyboard: { flex: 1 },
   authScroll: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22, paddingVertical: 28 },
   authBrand: { alignItems: 'center', marginBottom: 24 },
-  authLogo: { width: 58, height: 58, borderRadius: 20, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
-  authLogoText: { color: colors.white, fontSize: 32, fontWeight: '900' },
+  authLogo: { width: 132, height: 132, marginBottom: 8 },
   authSubtitle: { color: colors.secondary, fontSize: 14, marginTop: 6 },
   authCard: { backgroundColor: colors.white, borderRadius: 24, borderWidth: 1, borderColor: colors.border, padding: 22 },
   authTitle: { color: colors.text, fontSize: 24, fontWeight: '900', textAlign: 'center' },
@@ -1734,6 +1798,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   scrollContent: { paddingHorizontal: 20, paddingBottom: 24 },
   screenHeader: { height: 82, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 8 },
+  headerBrand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  headerLogo: { width: 42, height: 42 },
   brandText: { color: colors.deep, fontSize: 22, letterSpacing: 2, fontWeight: '900' },
   headerSubtitle: { color: colors.secondary, fontSize: 13, marginTop: 2 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -1745,12 +1811,14 @@ const styles = StyleSheet.create({
   welcomeEyebrow: { color: colors.white, fontSize: 11, fontWeight: '800', letterSpacing: 1.4, marginBottom: 8 },
   welcomeTitle: { color: colors.white, fontSize: 27, lineHeight: 32, fontWeight: '900' },
   welcomeCaption: { color: '#EAF8FF', fontSize: 12, marginTop: 8 },
-  welcomeOrb: { width: 96, height: 96, borderRadius: 48, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center', marginRight: -12 },
+  welcomeLogo: { width: 108, height: 108, marginRight: -12 },
   sectionHeader: { height: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '800' },
   sectionAction: { color: colors.deep, fontSize: 13, fontWeight: '700' },
   announcementCard: { minHeight: 112, backgroundColor: colors.white, borderRadius: 18, padding: 16, flexDirection: 'row', borderWidth: 1, borderColor: colors.border, marginBottom: 8 },
   announcementRail: { width: 4, height: '82%', borderRadius: 2, backgroundColor: colors.primary, marginRight: 12 },
+  announcementContent: { flex: 1 },
+  announcementImage: { width: '100%', height: 150, borderRadius: 12, marginBottom: 12, backgroundColor: colors.pale },
   inline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   officialBadge: { color: colors.deep, backgroundColor: colors.pale, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, fontSize: 9, fontWeight: '900', letterSpacing: 0.6 },
   cardMeta: { color: colors.muted, fontSize: 12 },
@@ -1878,7 +1946,9 @@ const styles = StyleSheet.create({
   eventListCard: { height: 164, backgroundColor: colors.white, borderRadius: 18, borderWidth: 1, borderColor: colors.border, overflow: 'hidden', flexDirection: 'row' },
   registerPill: { alignSelf: 'flex-start', marginTop: 14, backgroundColor: colors.pale, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
   registerText: { color: colors.deep, fontSize: 11, fontWeight: '800' },
-  profileCard: { height: 240, borderRadius: 24, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  profileCard: { minHeight: 270, borderRadius: 24, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', paddingVertical: 20, marginBottom: 12 },
+  profilePictureButton: { backgroundColor: colors.pale, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, marginTop: 8 },
+  profilePictureButtonText: { color: colors.deep, fontSize: 11, fontWeight: '800' },
   profileName: { color: colors.text, fontSize: 21, fontWeight: '900', marginTop: 10 },
   profileHandle: { color: colors.secondary, fontSize: 13, marginTop: 4 },
   memberPill: { height: 32, borderRadius: 16, backgroundColor: '#DCFCE7', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, marginTop: 12 },

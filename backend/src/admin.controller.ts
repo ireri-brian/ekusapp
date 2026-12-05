@@ -1,7 +1,9 @@
-import { Body, Controller, Delete, Get, Param, ParseEnumPipe, ParseIntPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, ParseEnumPipe, ParseIntPipe, Patch, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { EventState, MembershipStatus, RoleName } from '@prisma/client';
-import type { Request } from 'express';
+import type { Express, Request } from 'express';
 import { AuthGuard } from './auth.guard';
+import { ImageStorageService } from './image-storage.service';
 import {
   BroadcastDto,
   AnnouncementScheduleDto,
@@ -22,7 +24,7 @@ import { RolesGuard } from './roles.guard';
 @UseGuards(AuthGuard, RolesGuard)
 @Roles(RoleName.ADMIN, RoleName.SUPER_ADMIN)
 export class AdminController {
-  constructor(private readonly admin: AdminService) {}
+  constructor(private readonly admin: AdminService, private readonly images: ImageStorageService) {}
   private actor(req: Request) { return req.user!.id; }
 
   @Get('dashboard')
@@ -36,6 +38,17 @@ export class AdminController {
   @Post('announcements')
   createAnnouncement(@Req() req: Request, @Body() body: CreateAnnouncementDto) {
     return this.admin.createAnnouncement(this.actor(req), body);
+  }
+
+  @Post('announcements/image')
+  @UseInterceptors(FileInterceptor('file', {
+    limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+    fileFilter: (_request, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)),
+  }))
+  async uploadAnnouncementImage(@UploadedFile() file?: Express.Multer.File) {
+    if (!file) throw new BadRequestException('Choose a JPEG, PNG, or WebP announcement image up to 5 MB.');
+    const stored = await this.images.storeImage('announcements', file);
+    return { imageUrl: stored.url };
   }
 
   @Patch('announcements/:id')

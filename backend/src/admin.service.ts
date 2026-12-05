@@ -27,7 +27,7 @@ export class AdminService {
   }
 
   async createAnnouncement(actorId: string, input: {
-    title: string; body: string; imageUrl?: string; pinned?: boolean; priority?: 'NORMAL' | 'IMPORTANT' | 'URGENT'; targetAudience?: string;
+    title: string; body: string; imageUrl?: string | null; pinned?: boolean; priority?: 'NORMAL' | 'IMPORTANT' | 'URGENT'; targetAudience?: string;
   }) {
     const created = await this.prisma.announcement.create({ data: input });
     await this.audit(actorId, 'announcement.create', 'Announcement', created.id, { state: created.state });
@@ -35,7 +35,7 @@ export class AdminService {
   }
 
   async updateAnnouncement(actorId: string, id: string, input: {
-    title?: string; body?: string; imageUrl?: string; pinned?: boolean; priority?: ContentPriority; targetAudience?: string;
+    title?: string; body?: string; imageUrl?: string | null; pinned?: boolean; priority?: ContentPriority; targetAudience?: string;
   }) {
     const current = await this.prisma.announcement.findUnique({ where: { id } });
     if (!current) throw new NotFoundException('Announcement not found.');

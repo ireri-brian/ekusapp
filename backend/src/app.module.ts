@@ -13,12 +13,14 @@ import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 import { VerifiedMemberGuard } from './verified-member.guard';
 import { ProfilesController } from './profiles.controller';
+import { MediaController } from './media.controller';
+import { ImageStorageService } from './image-storage.service';
 import { ScheduleModule } from '@nestjs/schedule';
 import { OutboxProcessor } from './outbox.processor';
 
 @Module({
   imports: [ScheduleModule.forRoot()],
-  controllers: [AppController, EkusaController, AuthController, AdminController, ProfilesController],
+  controllers: [AppController, EkusaController, AuthController, AdminController, ProfilesController, MediaController],
   providers: [
     AppService,
     EkusaService,
@@ -30,6 +32,7 @@ import { OutboxProcessor } from './outbox.processor';
     VerifiedMemberGuard,
     OutboxProcessor,
     AdminService,
+    ImageStorageService,
   ],
 })
 export class AppModule {}

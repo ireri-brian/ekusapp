@@ -175,7 +175,10 @@ The Nginx configuration expects that certificate at
 ### Configure and start
 
 1. Set `backend/.env` on the VPS with the production Supabase PostgreSQL URL,
-   a unique `JWT_ACCESS_SECRET`, and `CORS_ORIGIN=https://admin.example.com`.
+   a unique `JWT_ACCESS_SECRET`, `CORS_ORIGIN=https://admin.example.com`, and
+   the five S3 values shown in `backend/.env.example`. The bucket can remain
+   private: the API stores uploaded images and serves them through stable
+   `/api/v1/media/...` URLs.
    Add no secrets to Git.
 2. Copy `infrastructure/.env.example` to `infrastructure/.env`; set
    `VITE_API_BASE_URL=https://api.example.com/api/v1`.
@@ -210,13 +213,14 @@ Compose stack.
 The schema, initial migration, account/session foundation, role-protected
 admin publishing endpoints, portal, scheduled announcement publishing,
 database-backed feeds, event registration, forum posting and replies, messaging,
+private S3-compatible image storage for member avatars and announcement images,
 and offline content caching are present.
 
 This is not yet a production-complete system. Automatic registration means
 anyone who can reach the public API can create a verified student account;
 apply additional registration controls before a public launch. Profile editing
 and account settings, remaining Connect and messaging features, push delivery,
-object-storage uploads, deeper moderation, and end-to-end production tests are
+branding/logo setup, deeper moderation, and end-to-end production tests are
 still required. SecureStore protects native app tokens and the SQLCipher key;
 web preview sessions are memory-only and are cleared when the page reloads.
 Native background refresh is best effort and is not supported by the browser

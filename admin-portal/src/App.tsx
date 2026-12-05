@@ -40,13 +40,12 @@ function App() {
   const [broadcastForm, setBroadcastForm] = useState({ title: '', body: '', audience: 'ALL' });
 
   const request = useCallback(async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
+    const headers = new Headers(init.headers);
+    if (!(init.body instanceof FormData)) headers.set('Content-Type', 'application/json');
+    if (token) headers.set('Authorization', `Bearer ${token}`);
     const response = await fetch(`${apiBase}${path}`, {
       ...init,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...init.headers,
-      },
+      headers,
     });
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
@@ -112,9 +111,10 @@ function App() {
   async function createAnnouncement(event: FormEvent) {
     await submit(event, async () => {
       const { scheduledAt, ...content } = announcementForm;
+      const savedContent = { ...content, imageUrl: content.imageUrl || null };
       const item = await request<Announcement & { id: string }>(
         editingAnnouncementId ? `/admin/announcements/${editingAnnouncementId}` : '/admin/announcements',
-        { method: editingAnnouncementId ? 'PATCH' : 'POST', body: JSON.stringify(content) },
+        { method: editingAnnouncementId ? 'PATCH' : 'POST', body: JSON.stringify(savedContent) },
       );
       if (scheduledAt && !editingAnnouncementId) {
         await request(`/admin/announcements/${item.id}/publish`, {
@@ -126,6 +126,33 @@ function App() {
       setEditingAnnouncementId('');
       await loadSection('announcements');
     });
+  }
+
+  async function uploadAnnouncementImage(file: File) {
+    setBusy(true);
+    setError('');
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const result = await request<{ imageUrl: string }>('/admin/announcements/image', {
+        method: 'POST',
+        body: formData,
+      });
+      setAnnouncementForm(current => ({ ...current, imageUrl: result.imageUrl }));
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Unable to upload the announcement image.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function resolveImageUrl(url: string) {
+    try {
+      const apiRoot = new URL(apiBase, window.location.origin);
+      return new URL(url, apiRoot).toString();
+    } catch {
+      return '';
+    }
   }
 
   async function createEvent(event: FormEvent) {
@@ -159,7 +186,7 @@ function App() {
     return (
       <main className="login-shell">
         <form className="login-card" onSubmit={login}>
-          <div className="brand-mark">E</div>
+          <img className="brand-logo login-logo" src="/ekusa-logo.png" alt="EKUSA logo" />
           <p className="eyebrow">EKUSA ADMINISTRATION</p>
           <h1>Welcome back</h1>
           <p className="muted">Sign in with an authorised EKUSA administrator account.</p>
@@ -176,7 +203,7 @@ function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark small">E</div><div><b>EKUSA</b><span>Admin portal</span></div></div>
+        <div className="brand"><img className="brand-logo" src="/ekusa-logo.png" alt="EKUSA logo" /><div><b>EKUSA</b><span>Admin portal</span></div></div>
         <div className="nav-caption">WORKSPACE</div>
         <nav>
           {sections.map(item => (
@@ -208,6 +235,15 @@ function App() {
                   <label className="wide">Title<input value={announcementForm.title} maxLength={160} onChange={e => setAnnouncementForm({ ...announcementForm, title: e.target.value })} required /></label>
                   <label>Priority<select value={announcementForm.priority} onChange={e => setAnnouncementForm({ ...announcementForm, priority: e.target.value })}><option>NORMAL</option><option>IMPORTANT</option><option>URGENT</option></select></label>
                   <label>Audience<select value={announcementForm.targetAudience} onChange={e => setAnnouncementForm({ ...announcementForm, targetAudience: e.target.value })}><option value="ALL">All verified members</option><option value="STUDENT">Students</option><option value="MODERATOR">Moderators</option><option value="ADMIN">Administrators</option></select></label>
+                  <label className="wide">Upload image (optional)<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e => {
+                    const file = e.currentTarget.files?.[0];
+                    e.currentTarget.value = '';
+                    if (file) void uploadAnnouncementImage(file);
+                  }} /><small>JPEG, PNG, or WebP, up to 5 MB.</small></label>
+                  {announcementForm.imageUrl && <div className="wide announcement-image-preview">
+                    <img src={resolveImageUrl(announcementForm.imageUrl)} alt="Announcement preview" />
+                    <button type="button" className="subtle" disabled={busy} onClick={() => setAnnouncementForm(current => ({ ...current, imageUrl: '' }))}>Remove image</button>
+                  </div>}
                   <label className="wide">Image URL (optional)<input type="url" value={announcementForm.imageUrl} onChange={e => setAnnouncementForm({ ...announcementForm, imageUrl: e.target.value })} /></label>
                   <label className="wide">Message<textarea rows={4} value={announcementForm.body} onChange={e => setAnnouncementForm({ ...announcementForm, body: e.target.value })} required /></label>
                   {!editingAnnouncementId && <label>Schedule publication (optional)<input type="datetime-local" value={announcementForm.scheduledAt} onChange={e => setAnnouncementForm({ ...announcementForm, scheduledAt: e.target.value })} /></label>}
@@ -343,7 +379,7 @@ function Overview({ data }: { data: Record<string, number> | null }) {
   ];
   return <><div className="page-intro"><div><h2>Good to see you</h2><p>Here’s the current EKUSA community snapshot.</p></div><span className="live-pill"><span className="online-dot" /> LIVE</span></div>
     <div className="stats-grid">{cards.map(([label, value, icon]) => <article className="stat-card" key={String(label)}><div className="stat-top"><span>{label}</span><b>{icon}</b></div><strong>{value ?? '—'}</strong><small>Live from EKUSA API</small></article>)}</div>
-    <div className="welcome-panel"><div><span className="eyebrow">EKUSA ADMINISTRATION</span><h2>Growing Into Greatness as a Team.</h2><p>Use the sidebar to publish updates, manage events, verify members and review reports.</p></div><div className="welcome-symbol">✦</div></div>
+    <div className="welcome-panel"><div><span className="eyebrow">EKUSA ADMINISTRATION</span><h2>Growing Into Greatness as a Team.</h2><p>Use the sidebar to publish updates, manage events, verify members and review reports.</p></div><img className="welcome-logo" src="/ekusa-logo.png" alt="EKUSA — Growing Into Greatness as a Team" /></div>
   </>;
 }
 

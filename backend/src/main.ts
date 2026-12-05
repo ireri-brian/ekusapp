@@ -19,6 +19,12 @@ async function bootstrap() {
     allowedOrigins.add('http://localhost:5173');
     allowedOrigins.add('http://127.0.0.1:5173');
     allowedOrigins.add('http://localhost:8081');
+    allowedOrigins.add('http://127.0.0.1:8081');
+    const codespaceName = process.env.CODESPACE_NAME;
+    const forwardingDomain = process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN || 'app.github.dev';
+    if (codespaceName) {
+      allowedOrigins.add(`https://${codespaceName}-8081.${forwardingDomain}`);
+    }
   }
   app.enableCors({
     origin: [...allowedOrigins],
