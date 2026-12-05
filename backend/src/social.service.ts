@@ -5,7 +5,7 @@ import { PrismaService } from './prisma.service';
 const publicUserSelect = {
   id: true,
   username: true,
-  profile: { select: { displayName: true, avatarUrl: true, course: true, academicYear: true } },
+  profile: { select: { displayName: true, bio: true, avatarUrl: true, course: true, academicYear: true } },
 } satisfies Prisma.UserSelect;
 
 @Injectable()
@@ -49,19 +49,42 @@ export class SocialService {
       orderBy: { username: 'asc' },
       take: 50,
     });
-    const followedIds = users.length
-      ? new Set((await this.prisma.userFollow.findMany({
-          where: { followerId: userId, followingId: { in: users.map(user => user.id) } },
-          select: { followingId: true },
-        })).map(follow => follow.followingId))
-      : new Set<string>();
-
-    return users.map(({ _count, ...user }) => ({
+    const withCounts = users.map(({ _count, ...user }) => ({
       ...user,
       followerCount: _count.followers,
       followingCount: _count.following,
-      isFollowing: followedIds.has(user.id),
     }));
+    return this.withFollowingState(userId, withCounts);
+  }
+
+  async publicProfile(userId: string, targetId: string) {
+    const user = await this.prisma.user.findFirst({
+      where: {
+        id: targetId,
+        status: MembershipStatus.VERIFIED,
+        OR: [
+          { id: userId },
+          { profile: { is: { isDiscoverable: true } } },
+          { followers: { some: { followerId: userId } } },
+          { following: { some: { followingId: userId } } },
+          { conversations: { some: { conversation: { members: { some: { userId } } } } } },
+        ],
+        blocksMade: { none: { blockedId: userId } },
+        blocksReceived: { none: { blockerId: userId } },
+      },
+      select: {
+        ...publicUserSelect,
+        _count: { select: { followers: true, following: true } },
+      },
+    });
+    if (!user) throw new NotFoundException('This member profile is not available.');
+    const { _count, ...publicUser } = user;
+    const [result] = await this.withFollowingState(userId, [{
+      ...publicUser,
+      followerCount: _count.followers,
+      followingCount: _count.following,
+    }]);
+    return result;
   }
 
   async followers(userId: string) {
@@ -111,20 +134,10 @@ export class SocialService {
 
   async stories(userId: string) {
     await this.prisma.statusUpdate.deleteMany({ where: { expiresAt: { lte: new Date() } } });
-    return this.prisma.statusUpdate.findMany({
+    const rows = await this.prisma.statusUpdate.findMany({
       where: {
         expiresAt: { gt: new Date() },
-        author: {
-          is: {
-            status: MembershipStatus.VERIFIED,
-            OR: [
-              { id: userId },
-              { followers: { some: { followerId: userId } } },
-            ],
-            blocksMade: { none: { blockedId: userId } },
-            blocksReceived: { none: { blockerId: userId } },
-          },
-        },
+        author: { is: this.visibleStatusAuthorWhere(userId) },
       },
       include: {
         author: {
@@ -134,9 +147,28 @@ export class SocialService {
             profile: { select: { displayName: true, avatarUrl: true } },
           },
         },
+        views: { where: { viewerId: userId }, select: { viewerId: true }, take: 1 },
       },
       orderBy: { createdAt: 'desc' },
       take: 100,
+    });
+    return rows.map(({ views, ...story }) => ({ ...story, viewedByMe: views.length > 0 }));
+  }
+
+  async markStoryViewed(userId: string, statusId: string) {
+    const status = await this.prisma.statusUpdate.findFirst({
+      where: {
+        id: statusId,
+        expiresAt: { gt: new Date() },
+        author: { is: this.visibleStatusAuthorWhere(userId) },
+      },
+      select: { id: true },
+    });
+    if (!status) throw new NotFoundException('This status is no longer available.');
+    return this.prisma.statusView.upsert({
+      where: { statusId_viewerId: { statusId, viewerId: userId } },
+      create: { statusId, viewerId: userId },
+      update: { viewedAt: new Date() },
     });
   }
 
@@ -166,11 +198,40 @@ export class SocialService {
   }
 
   private async withFollowingState<T extends { id: string }>(userId: string, users: T[]) {
-    if (!users.length) return users.map(user => ({ ...user, isFollowing: false }));
-    const followedIds = new Set((await this.prisma.userFollow.findMany({
-      where: { followerId: userId, followingId: { in: users.map(user => user.id) } },
-      select: { followingId: true },
-    })).map(follow => follow.followingId));
-    return users.map(user => ({ ...user, isFollowing: followedIds.has(user.id) }));
+    if (!users.length) {
+      return users.map(user => ({ ...user, isFollowing: false, isFollowedBy: false, isFriend: false }));
+    }
+    const relationships = await this.prisma.userFollow.findMany({
+      where: {
+        OR: [
+          { followerId: userId, followingId: { in: users.map(user => user.id) } },
+          { followerId: { in: users.map(user => user.id) }, followingId: userId },
+        ],
+      },
+      select: { followerId: true, followingId: true },
+    });
+    const followingIds = new Set(
+      relationships.filter(row => row.followerId === userId).map(row => row.followingId),
+    );
+    const followerIds = new Set(
+      relationships.filter(row => row.followingId === userId).map(row => row.followerId),
+    );
+    return users.map(user => {
+      const isFollowing = followingIds.has(user.id);
+      const isFollowedBy = followerIds.has(user.id);
+      return { ...user, isFollowing, isFollowedBy, isFriend: isFollowing && isFollowedBy };
+    });
+  }
+
+  private visibleStatusAuthorWhere(userId: string): Prisma.UserWhereInput {
+    return {
+      status: MembershipStatus.VERIFIED,
+      OR: [
+        { id: userId },
+        { followers: { some: { followerId: userId } } },
+      ],
+      blocksMade: { none: { blockedId: userId } },
+      blocksReceived: { none: { blockerId: userId } },
+    };
   }
 }

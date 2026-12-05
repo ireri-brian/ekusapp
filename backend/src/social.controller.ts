@@ -27,6 +27,11 @@ export class SocialController {
     return this.social.discover(req.user!.id, search);
   }
 
+  @Get('users/:userId')
+  publicProfile(@Req() req: Request, @Param('userId') userId: string) {
+    return this.social.publicProfile(req.user!.id, userId);
+  }
+
   @Get('followers')
   followers(@Req() req: Request) {
     return this.social.followers(req.user!.id);
@@ -45,6 +50,11 @@ export class SocialController {
   @Post('stories')
   createStatus(@Req() req: Request, @Body() body: CreateStatusDto) {
     return this.social.createStatus(req.user!.id, body.text);
+  }
+
+  @Post('stories/:statusId/view')
+  markStoryViewed(@Req() req: Request, @Param('statusId') statusId: string) {
+    return this.social.markStoryViewed(req.user!.id, statusId);
   }
 
   @Post('follow/:userId')

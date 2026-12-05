@@ -74,6 +74,7 @@ model User {
   following       UserFollow[]         @relation("UserFollowing")
   followers       UserFollow[]         @relation("UserFollowers")
   statuses        StatusUpdate[]
+  viewedStatuses  StatusView[]         @relation("StatusViewer")
 }
 
 model UserProfile {
@@ -107,9 +108,21 @@ model StatusUpdate {
   createdAt DateTime @default(now())
   expiresAt DateTime
   author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  views     StatusView[]
 
   @@index([authorId, expiresAt])
   @@index([expiresAt])
+}
+
+model StatusView {
+  statusId String
+  viewerId String
+  viewedAt DateTime     @default(now())
+  status   StatusUpdate @relation(fields: [statusId], references: [id], onDelete: Cascade)
+  viewer   User         @relation("StatusViewer", fields: [viewerId], references: [id], onDelete: Cascade)
+
+  @@id([statusId, viewerId])
+  @@index([viewerId, viewedAt])
 }
 
 model UserRole {
