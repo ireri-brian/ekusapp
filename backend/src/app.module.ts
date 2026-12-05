@@ -17,10 +17,12 @@ import { MediaController } from './media.controller';
 import { ImageStorageService } from './image-storage.service';
 import { ScheduleModule } from '@nestjs/schedule';
 import { OutboxProcessor } from './outbox.processor';
+import { SocialController } from './social.controller';
+import { SocialService } from './social.service';
 
 @Module({
   imports: [ScheduleModule.forRoot()],
-  controllers: [AppController, EkusaController, AuthController, AdminController, ProfilesController, MediaController],
+  controllers: [AppController, EkusaController, AuthController, AdminController, ProfilesController, MediaController, SocialController],
   providers: [
     AppService,
     EkusaService,
@@ -33,6 +35,7 @@ import { OutboxProcessor } from './outbox.processor';
     OutboxProcessor,
     AdminService,
     ImageStorageService,
+    SocialService,
   ],
 })
 export class AppModule {}

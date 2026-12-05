@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   AppState,
   ActivityIndicator,
@@ -17,6 +17,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useFonts } from 'expo-font';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import * as Network from 'expo-network';
 import * as ImagePicker from 'expo-image-picker';
 import { api, resolveApiAssetUrl } from './src/api/client';
@@ -32,7 +34,55 @@ import {
 import type { BubbleStyle, ChatAppearance, ChatTheme, ChatWallpaperStyle } from './src/chat/appearanceStore';
 import { registerOfflineBackgroundSync, syncOfflineData } from './src/offline/sync';
 
-const EKUSA_LOGO = require('./assets/ekusa-logo.png');
+const EKUSA_LOGO = Platform.OS === 'web'
+  ? require('./assets/ekusa-logo.svg')
+  : require('./assets/ekusa-logo.png');
+const IconFontContext = createContext(false);
+
+const iconFallbacks: Record<string, string> = {
+  'home-variant-outline': '⌂',
+  'message-text-outline': '✉',
+  'calendar-month-outline': '▦',
+  'account-circle-outline': '♙',
+  'account-group-outline': '♧',
+  check: '✓',
+  'palette-outline': '◉',
+  'check-circle': '✓',
+  'image-off-outline': '▧',
+  'image-plus-outline': '⊕',
+  'emoticon-outline': '☺',
+  send: '➤',
+};
+
+function AppIcon({
+  name,
+  size,
+  color,
+  accessibilityElementsHidden,
+  importantForAccessibility,
+}: React.ComponentProps<typeof MaterialCommunityIcons>) {
+  const fontLoaded = useContext(IconFontContext);
+  if (fontLoaded) {
+    return (
+      <MaterialCommunityIcons
+        name={name}
+        size={size}
+        color={color}
+        accessibilityElementsHidden={accessibilityElementsHidden}
+        importantForAccessibility={importantForAccessibility}
+      />
+    );
+  }
+  return (
+    <Text
+      accessibilityElementsHidden={accessibilityElementsHidden}
+      importantForAccessibility={importantForAccessibility}
+      style={{ color, fontSize: size, lineHeight: size, textAlign: 'center' }}
+    >
+      {iconFallbacks[name] || '•'}
+    </Text>
+  );
+}
 
 const colors = {
   primary: '#38BDF8',
@@ -49,15 +99,46 @@ const colors = {
 };
 
 type Tab = 'Home' | 'Messages' | 'Events' | 'Profile' | 'Connect';
-type TabIconName = 'home-variant-outline' | 'message-text-outline' | 'calendar-month-outline' | 'account-circle-outline' | 'account-group-outline';
 
-const tabs: { name: Tab; icon: TabIconName }[] = [
-  { name: 'Home', icon: 'home-variant-outline' },
-  { name: 'Messages', icon: 'message-text-outline' },
-  { name: 'Events', icon: 'calendar-month-outline' },
-  { name: 'Profile', icon: 'account-circle-outline' },
-  { name: 'Connect', icon: 'account-group-outline' },
-];
+const tabs: Tab[] = ['Home', 'Messages', 'Events', 'Profile', 'Connect'];
+
+function TabSvgIcon({ name, color, size }: { name: Tab; color: string; size: number }) {
+  const lineProps = {
+    stroke: color,
+    strokeWidth: 1.8,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+  };
+
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      {name === 'Home' ? (
+        <Path {...lineProps} d="M3.5 10.25 12 3.5l8.5 6.75V20a1 1 0 0 1-1 1h-5.75v-6.25h-3.5V21H4.5a1 1 0 0 1-1-1V10.25Z" />
+      ) : name === 'Messages' ? (
+        <>
+          <Path {...lineProps} d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H9l-5 4V5.5Z" />
+          <Path {...lineProps} d="M8 8.5h8M8 12h5" />
+        </>
+      ) : name === 'Events' ? (
+        <>
+          <Rect {...lineProps} x={3.5} y={5} width={17} height={16} rx={2} />
+          <Path {...lineProps} d="M7.5 3v4M16.5 3v4M3.5 9.5h17M8 13h2M14 13h2M8 16.5h2M14 16.5h2" />
+        </>
+      ) : name === 'Profile' ? (
+        <>
+          <Circle {...lineProps} cx={12} cy={8} r={3.25} />
+          <Path {...lineProps} d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+        </>
+      ) : (
+        <>
+          <Circle {...lineProps} cx={9} cy={8} r={3} />
+          <Circle {...lineProps} cx={17.25} cy={9} r={2.25} />
+          <Path {...lineProps} d="M3 20a6 6 0 0 1 12 0M15.5 14.5a5 5 0 0 1 5.5 5.5" />
+        </>
+      )}
+    </Svg>
+  );
+}
 
 const chatThemes: Record<ChatTheme, {
   label: string;
@@ -344,13 +425,29 @@ function PendingMembershipScreen({ profile }: { profile: UserProfile }) {
   );
 }
 
-function Avatar({ size = 44, name = 'N', uri }: { size?: number; name?: string; uri?: string | null }) {
+function Avatar({
+  size = 44,
+  name = 'N',
+  uri,
+  story = false,
+}: {
+  size?: number;
+  name?: string;
+  uri?: string | null;
+  story?: boolean;
+}) {
   const imageUri = resolveApiAssetUrl(uri);
-  return (
+  const content = (
     <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
       {imageUri
         ? <Image source={{ uri: imageUri }} style={[StyleSheet.absoluteFill, { borderRadius: size / 2 }]} resizeMode="cover" />
         : <Text style={{ color: colors.deep, fontWeight: '800', fontSize: size * 0.38 }}>{name[0]}</Text>}
+    </View>
+  );
+  if (!story) return content;
+  return (
+    <View style={[styles.storyAvatarRing, { width: size + 8, height: size + 8, borderRadius: (size + 8) / 2 }]}>
+      <View style={styles.storyAvatarGap}>{content}</View>
     </View>
   );
 }
@@ -385,7 +482,7 @@ function ScreenHeader({
             onPress={onMessagesPress}
             style={styles.iconButton}
           >
-            <MaterialCommunityIcons name="message-text-outline" size={21} color={colors.text} />
+            <AppIcon name="message-text-outline" size={21} color={colors.text} />
             {unreadCount > 0 ? (
               <View style={styles.notificationBadge}>
                 <Text style={styles.notificationBadgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
@@ -486,8 +583,8 @@ function HomeScreen({
           ['✦', 'Discover', 'Connect'],
           ['＋', 'New chat', 'Messages'],
         ].map(([icon, label, tab]) => (
-          <Pressable key={label} style={styles.quickAction} onPress={() => setTab(tab as Tab)}>
-            <View style={styles.quickIcon}><Text style={{ color: colors.deep, fontSize: 20 }}>{icon}</Text></View>
+          <Pressable key={label} style={({ pressed }) => [styles.quickAction, pressed && styles.quickActionPressed]} onPress={() => setTab(tab as Tab)}>
+            <View style={styles.quickIcon}><Text style={{ color: colors.white, fontSize: 20 }}>{icon}</Text></View>
             <Text style={styles.quickLabel}>{label}</Text>
           </Pressable>
         ))}
@@ -509,13 +606,64 @@ type ConversationItem = {
   unreadCount: number;
 };
 
+type SocialUser = {
+  id: string;
+  username: string;
+  profile: {
+    displayName: string;
+    avatarUrl: string | null;
+    course?: string | null;
+    academicYear?: string | null;
+  } | null;
+  followerCount?: number;
+  followingCount?: number;
+  isFollowing: boolean;
+};
+
+type SocialStatus = {
+  id: string;
+  text: string;
+  createdAt: string;
+  expiresAt: string;
+  author: {
+    id: string;
+    username: string;
+    profile: { displayName: string; avatarUrl: string | null } | null;
+  };
+};
+
+type SocialSummary = { followerCount: number; followingCount: number };
+
 type ThreadMessage = {
   id: string;
   senderId: string;
   text: string;
   createdAt: string;
   sender?: { id: string; username: string; profile: { displayName: string } | null };
+  receipts?: { userId: string; deliveredAt: string | null; readAt: string | null }[];
+  deliveryState?: 'sending';
 };
+
+function MessageDeliveryStatus({ message }: { message: ThreadMessage }) {
+  const receipts = message.receipts || [];
+  const isRead = receipts.length > 0 && receipts.every(receipt => receipt.readAt);
+  const isDelivered = receipts.length > 0 && receipts.every(receipt => receipt.deliveredAt);
+  const symbol = message.deliveryState === 'sending' ? '◷' : isRead || isDelivered ? '✓✓' : '✓';
+  const label = message.deliveryState === 'sending'
+    ? 'Sending'
+    : isRead
+      ? 'Read'
+      : isDelivered
+        ? 'Delivered'
+        : 'Sent';
+  const color = isRead ? '#69D2FF' : '#D8E6EC';
+
+  return (
+    <Text accessibilityLabel={label} style={[styles.messageStatus, { color }]}>
+      {symbol}
+    </Text>
+  );
+}
 
 function MessagesScreen({
   currentUserId,
@@ -528,6 +676,10 @@ function MessagesScreen({
   const [search, setSearch] = useState('');
   const [messages, setMessages] = useState<ConversationItem[]>([]);
   const [loadError, setLoadError] = useState('');
+  const [storyError, setStoryError] = useState('');
+  const [storyUserIds, setStoryUserIds] = useState<Set<string>>(() => new Set());
+  const [activeStories, setActiveStories] = useState<SocialStatus[]>([]);
+  const [viewingStory, setViewingStory] = useState<SocialStatus | null>(null);
   const [loadingInbox, setLoadingInbox] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [people, setPeople] = useState<ConversationPerson[]>([]);
@@ -545,6 +697,14 @@ function MessagesScreen({
   const [appearanceBusy, setAppearanceBusy] = useState(false);
   const [appearanceError, setAppearanceError] = useState('');
   const peopleRequestId = useRef(0);
+  const threadMessagesRef = useRef<ThreadMessage[]>([]);
+
+  function updateThreadMessages(update: (current: ThreadMessage[]) => ThreadMessage[]) {
+    const next = update(threadMessagesRef.current);
+    threadMessagesRef.current = next;
+    setThreadMessages(next);
+    return next;
+  }
 
   async function loadInbox() {
     setLoadError('');
@@ -560,7 +720,21 @@ function MessagesScreen({
     }
   }
 
-  useEffect(() => { void loadInbox(); }, []);
+  async function loadStoryRings() {
+    setStoryError('');
+    try {
+      const activeStories = await api.request<SocialStatus[]>('/social/stories');
+      setActiveStories(activeStories);
+      setStoryUserIds(new Set(activeStories.map(story => story.author.id)));
+    } catch (issue) {
+      setStoryError(issue instanceof Error ? issue.message : 'Unable to load story updates.');
+    }
+  }
+
+  useEffect(() => {
+    void loadInbox();
+    void loadStoryRings();
+  }, []);
 
   async function loadPeople(query = '') {
     const requestId = ++peopleRequestId.current;
@@ -606,7 +780,8 @@ function MessagesScreen({
       setThreadAppearance(appearance);
       setAppearanceError(appearanceLoadError);
       setThreadError('');
-      setThreadMessages(await api.request<ThreadMessage[]>(`/conversations/${conversation.id}/messages`));
+      const initialMessages = await api.request<ThreadMessage[]>(`/conversations/${conversation.id}/messages`);
+      updateThreadMessages(() => initialMessages);
       await api.request(`/conversations/${conversation.id}/read`, { method: 'POST' });
       await loadInbox();
     } catch (issue) {
@@ -615,6 +790,37 @@ function MessagesScreen({
       setStartingWith('');
     }
   }
+
+  useEffect(() => {
+    if (!thread) return;
+    let active = true;
+    let refreshing = false;
+    const refreshMessages = async () => {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const remoteMessages = await api.request<ThreadMessage[]>(`/conversations/${thread.id}/messages`);
+        if (!active) return;
+        const remoteIds = new Set(remoteMessages.map(message => message.id));
+        updateThreadMessages(current => [
+          ...remoteMessages,
+          ...current.filter(message => message.deliveryState === 'sending' && !remoteIds.has(message.id)),
+        ]);
+        setThreadError('');
+      } catch (issue) {
+        if (active) {
+          setThreadError(issue instanceof Error ? issue.message : 'Unable to refresh message status.');
+        }
+      } finally {
+        refreshing = false;
+      }
+    };
+    const interval = setInterval(() => void refreshMessages(), 5000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [thread?.id]);
 
   async function updateThreadAppearance(update: Partial<ChatAppearance>) {
     if (!thread || appearanceBusy) return;
@@ -696,19 +902,31 @@ function MessagesScreen({
   async function sendThreadMessage() {
     const text = threadText.trim();
     if (!thread || !text || threadBusy) return;
+    const optimisticId = `pending-${Date.now()}`;
+    const optimisticMessage: ThreadMessage = {
+      id: optimisticId,
+      senderId: currentUserId,
+      text,
+      createdAt: new Date().toISOString(),
+      deliveryState: 'sending',
+    };
     setThreadBusy(true);
     setThreadError('');
+    updateThreadMessages(current => [...current, optimisticMessage]);
     try {
       const sent = await api.request<ThreadMessage>('/messages', {
         method: 'POST',
         body: JSON.stringify({ conversationId: thread.id, text }),
       });
-      const updatedMessages = [...threadMessages, sent];
-      setThreadMessages(updatedMessages);
+      const updatedMessages = updateThreadMessages(current => [
+        ...current.filter(message => message.id !== optimisticId && message.id !== sent.id),
+        sent,
+      ]);
       await api.persistResponse(`/conversations/${thread.id}/messages`, updatedMessages);
-      setThreadText('');
-      await loadInbox();
+      setThreadText(current => current.trim() === text ? '' : current);
+      void loadInbox();
     } catch (issue) {
+      updateThreadMessages(current => current.filter(message => message.id !== optimisticId));
       setThreadError(issue instanceof Error ? issue.message : 'Unable to send your message.');
     } finally {
       setThreadBusy(false);
@@ -759,29 +977,39 @@ function MessagesScreen({
         <>
           <View style={styles.searchBox}><Text style={styles.searchIcon}>⌕</Text><TextInput value={search} onChangeText={setSearch} placeholder="Search conversations" placeholderTextColor={colors.muted} style={styles.searchInput} /></View>
           {loadError ? <Text accessibilityRole="alert" style={styles.inlineError}>{loadError}</Text> : null}
+          {storyError ? <Text accessibilityRole="alert" style={styles.inlineError}>{storyError}</Text> : null}
           <ScrollView contentContainerStyle={[styles.listContent, styles.inboxListContent]}>
             {loadingInbox ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
             {!loadingInbox && visibleConversations.length ? visibleConversations.map(conversation => {
               const person = otherParticipant(conversation);
               if (!person) return null;
               return (
-                <Pressable key={conversation.id} style={styles.conversationRow} onPress={() => void openThread(person)}>
-                  <View style={styles.conversationAvatar}>
-                    <Avatar name={displayPerson(person)} size={50} uri={person.profile?.avatarUrl} />
+                <View key={conversation.id} style={styles.conversationRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={storyUserIds.has(person.id) ? `View ${displayPerson(person)}'s status` : `Open chat with ${displayPerson(person)}`}
+                    onPress={() => {
+                      const story = activeStories.find(item => item.author.id === person.id);
+                      if (story) setViewingStory(story);
+                      else void openThread(person);
+                    }}
+                    style={styles.conversationAvatar}
+                  >
+                    <Avatar name={displayPerson(person)} size={50} uri={person.profile?.avatarUrl} story={storyUserIds.has(person.id)} />
                     {conversation.unreadCount > 0 ? (
                       <View style={styles.avatarUnreadBadge}>
                         <Text style={styles.avatarUnreadBadgeText}>{conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}</Text>
                       </View>
                     ) : null}
-                  </View>
-                  <View style={{ flex: 1, marginLeft: 12 }}>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" onPress={() => void openThread(person)} style={styles.conversationSummary}>
                     <View style={styles.rowBetween}>
                       <Text style={styles.rowTitle}>{displayPerson(person)}</Text>
                       <Text style={styles.cardMeta}>{conversation.lastMessage ? new Date(conversation.lastMessage.createdAt).toLocaleDateString() : ''}</Text>
                     </View>
                     <Text numberOfLines={1} style={styles.cardBody}>{conversation.lastMessage?.text || 'Start a conversation'}</Text>
-                  </View>
-                </Pressable>
+                  </Pressable>
+                </View>
               );
             }) : null}
             {!loadingInbox && !visibleConversations.length && !loadError ? (
@@ -841,7 +1069,7 @@ function MessagesScreen({
                 onPress={() => void openThread(person)}
                 style={styles.conversationRow}
               >
-                <Avatar name={displayPerson(person)} size={48} uri={person.profile?.avatarUrl} />
+                <Avatar name={displayPerson(person)} size={48} uri={person.profile?.avatarUrl} story={storyUserIds.has(person.id)} />
                 <View style={{ flex: 1, marginLeft: 12 }}>
                   <Text style={styles.rowTitle}>{displayPerson(person)}</Text>
                   <Text style={styles.cardMeta}>
@@ -862,11 +1090,31 @@ function MessagesScreen({
           </ScrollView>
         </SafeAreaView>
       </Modal>
+      <Modal visible={Boolean(viewingStory)} animationType="fade" transparent onRequestClose={() => setViewingStory(null)}>
+        <View style={styles.storyViewerBackdrop}>
+          <View style={styles.storyViewerCard}>
+            {viewingStory ? (
+              <>
+                <View style={styles.storyViewerHeader}>
+                  <Avatar size={42} name={viewingStory.author.profile?.displayName || viewingStory.author.username} uri={viewingStory.author.profile?.avatarUrl} story />
+                  <View style={styles.storyViewerByline}>
+                    <Text style={styles.rowTitle}>{viewingStory.author.profile?.displayName || viewingStory.author.username}</Text>
+                    <Text style={styles.cardMeta}>@{viewingStory.author.username} · {new Date(viewingStory.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</Text>
+                  </View>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Close status" onPress={() => setViewingStory(null)}><Text style={styles.modalCloseText}>×</Text></Pressable>
+                </View>
+                <Text style={styles.storyViewerText}>{viewingStory.text}</Text>
+                <Text style={styles.profileSectionMeta}>Text status · expires in 24 hours</Text>
+              </>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
       <Modal visible={Boolean(thread)} animationType="slide" onRequestClose={() => setThread(null)}>
         <SafeAreaView style={styles.modalScreen}>
           <View style={styles.modalHeader}>
             <View style={styles.threadHeading}>
-              <Avatar name={thread ? displayPerson(thread.person) : 'E'} size={42} uri={thread?.person.profile?.avatarUrl} />
+              <Avatar name={thread ? displayPerson(thread.person) : 'E'} size={42} uri={thread?.person.profile?.avatarUrl} story={thread ? storyUserIds.has(thread.person.id) : false} />
               <View style={styles.threadHeadingText}>
                 <Text style={styles.modalTitle}>{thread ? displayPerson(thread.person) : ''}</Text>
                 <Text style={styles.modalSubtitle}>@{thread?.person.username}</Text>
@@ -882,7 +1130,7 @@ function MessagesScreen({
                 }}
                 style={styles.modalClose}
               >
-                <MaterialCommunityIcons name={threadSettingsOpen ? 'check' : 'palette-outline'} size={21} color={colors.deep} />
+                <AppIcon name={threadSettingsOpen ? 'check' : 'palette-outline'} size={21} color={colors.deep} />
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Close conversation" onPress={() => setThread(null)} style={styles.modalClose}>
                 <Text style={styles.modalCloseText}>×</Text>
@@ -909,7 +1157,7 @@ function MessagesScreen({
                     <Text style={styles.appearanceOptionTitle}>{option.label}</Text>
                     <Text style={styles.appearanceOptionDescription}>{option.description}</Text>
                   </View>
-                  {threadAppearance.bubbleStyle === option.id ? <MaterialCommunityIcons name="check-circle" size={20} color={colors.deep} /> : null}
+                  {threadAppearance.bubbleStyle === option.id ? <AppIcon name="check-circle" size={20} color={colors.deep} /> : null}
                 </Pressable>
               ))}
               <Text style={styles.appearanceSectionTitle}>Chat theme</Text>
@@ -929,7 +1177,7 @@ function MessagesScreen({
                       <View style={[styles.chatThemeSwatch, styles.chatThemeIncomingSwatch, { backgroundColor: chatThemes[theme].incoming }]} />
                     </View>
                     <Text style={styles.appearanceOptionTitle}>{chatThemes[theme].label}</Text>
-                    {threadAppearance.theme === theme ? <MaterialCommunityIcons name="check-circle" size={17} color={colors.deep} /> : null}
+                    {threadAppearance.theme === theme ? <AppIcon name="check-circle" size={17} color={colors.deep} /> : null}
                   </Pressable>
                 ))}
               </View>
@@ -949,12 +1197,12 @@ function MessagesScreen({
                       <Image source={option.source} style={styles.wallpaperPreview} resizeMode="cover" />
                     ) : (
                       <View style={styles.noWallpaperPreview}>
-                        <MaterialCommunityIcons name="image-off-outline" size={24} color={colors.muted} />
+                        <AppIcon name="image-off-outline" size={24} color={colors.muted} />
                       </View>
                     )}
                     <View style={styles.wallpaperOptionFooter}>
                       <Text style={styles.appearanceOptionTitle}>{option.label}</Text>
-                      {threadAppearance.wallpaperStyle === option.id ? <MaterialCommunityIcons name="check-circle" size={18} color={colors.deep} /> : null}
+                      {threadAppearance.wallpaperStyle === option.id ? <AppIcon name="check-circle" size={18} color={colors.deep} /> : null}
                     </View>
                   </Pressable>
                 ))}
@@ -968,7 +1216,7 @@ function MessagesScreen({
                   onPress={() => void chooseThreadWallpaper()}
                   style={[styles.wallpaperButton, appearanceBusy && styles.buttonDisabled]}
                 >
-                  <MaterialCommunityIcons name="image-plus-outline" size={19} color={colors.deep} />
+                  <AppIcon name="image-plus-outline" size={19} color={colors.deep} />
                   <Text style={styles.wallpaperButtonText}>{appearanceBusy ? 'Saving…' : threadAppearance.wallpaperStyle === 'photo' ? 'Change photo' : 'Choose photo'}</Text>
                 </Pressable>
               </View>
@@ -997,9 +1245,12 @@ function MessagesScreen({
                         ]}
                       >
                         <Text style={[styles.messageText, { color: mine ? activeChatTheme.outgoingText : activeChatTheme.incomingText }]}>{message.text}</Text>
-                        <Text style={[styles.messageTime, { color: mine ? '#EAF8FF' : colors.muted }]}>
-                          {new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-                        </Text>
+                        <View style={styles.messageMeta}>
+                          <Text style={[styles.messageTime, { color: mine ? '#EAF8FF' : colors.muted }]}>
+                            {new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                          </Text>
+                          {mine ? <MessageDeliveryStatus message={message} /> : null}
+                        </View>
                       </View>
                     );
                   }) : (
@@ -1013,7 +1264,7 @@ function MessagesScreen({
               <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
                 <View style={styles.threadComposerDock}>
                   <View style={styles.threadComposerPill}>
-                    <MaterialCommunityIcons name="emoticon-outline" size={23} color="#C6D0D5" accessibilityElementsHidden importantForAccessibility="no" />
+                    <AppIcon name="emoticon-outline" size={23} color="#C6D0D5" accessibilityElementsHidden importantForAccessibility="no" />
                     <TextInput
                       value={threadText}
                       onChangeText={setThreadText}
@@ -1033,7 +1284,7 @@ function MessagesScreen({
                   >
                     {threadBusy
                       ? <ActivityIndicator color="#172126" />
-                      : <MaterialCommunityIcons name="send" size={23} color="#172126" />}
+                      : <AppIcon name="send" size={23} color="#172126" />}
                   </Pressable>
                 </View>
               </KeyboardAvoidingView>
@@ -1503,9 +1754,91 @@ function ProfileScreen({ profile }: { profile: UserProfile }) {
   const { logout, reloadProfile } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [socialSummary, setSocialSummary] = useState<SocialSummary>({ followerCount: 0, followingCount: 0 });
+  const [stories, setStories] = useState<SocialStatus[]>([]);
+  const [discoverUsers, setDiscoverUsers] = useState<SocialUser[]>([]);
+  const [discoverSearch, setDiscoverSearch] = useState('');
+  const [discoverLoading, setDiscoverLoading] = useState(false);
+  const [networkOpen, setNetworkOpen] = useState(false);
+  const [networkKind, setNetworkKind] = useState<'followers' | 'following'>('followers');
+  const [networkUsers, setNetworkUsers] = useState<SocialUser[]>([]);
+  const [networkLoading, setNetworkLoading] = useState(false);
+  const [busyFollowId, setBusyFollowId] = useState('');
+  const [statusComposerOpen, setStatusComposerOpen] = useState(false);
+  const [statusText, setStatusText] = useState('');
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [viewingStory, setViewingStory] = useState<SocialStatus | null>(null);
+  const discoverRequestId = useRef(0);
   const displayName = profile.profile?.displayName || profile.username;
   const course = profile.profile?.course || 'EKUSA member';
   const initials = displayName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('');
+
+  async function refreshSocial() {
+    try {
+      const [summary, activeStories] = await Promise.all([
+        api.request<SocialSummary>('/social/me'),
+        api.request<SocialStatus[]>('/social/stories'),
+      ]);
+      setSocialSummary(summary);
+      setStories(activeStories);
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Unable to load your social profile.');
+    }
+  }
+
+  async function loadDiscover(search = '') {
+    const requestId = ++discoverRequestId.current;
+    setDiscoverLoading(true);
+    try {
+      const suffix = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+      const users = await api.request<SocialUser[]>(`/social/discover${suffix}`);
+      if (requestId === discoverRequestId.current) setDiscoverUsers(users);
+    } catch (issue) {
+      if (requestId === discoverRequestId.current) {
+        setError(issue instanceof Error ? issue.message : 'Unable to find EKUSA members.');
+      }
+    } finally {
+      if (requestId === discoverRequestId.current) setDiscoverLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void refreshSocial();
+    void loadDiscover();
+  }, []);
+
+  const latestStories = Array.from(stories.reduce((latest, story) => {
+    if (!latest.has(story.author.id)) latest.set(story.author.id, story);
+    return latest;
+  }, new Map<string, SocialStatus>()).values());
+
+  async function showNetwork(kind: 'followers' | 'following') {
+    setNetworkKind(kind);
+    setNetworkOpen(true);
+    setNetworkLoading(true);
+    try {
+      setNetworkUsers(await api.request<SocialUser[]>(`/social/${kind}`));
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : `Unable to load ${kind}.`);
+    } finally {
+      setNetworkLoading(false);
+    }
+  }
+
+  async function toggleFollow(user: SocialUser) {
+    if (busyFollowId) return;
+    setBusyFollowId(user.id);
+    setError('');
+    try {
+      await api.request(`/social/follow/${user.id}`, { method: user.isFollowing ? 'DELETE' : 'POST' });
+      await Promise.all([refreshSocial(), loadDiscover(discoverSearch)]);
+      if (networkOpen) setNetworkUsers(await api.request<SocialUser[]>(`/social/${networkKind}`));
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Unable to update your following list.');
+    } finally {
+      setBusyFollowId('');
+    }
+  }
 
   async function changeProfilePicture() {
     setBusy(true);
@@ -1556,11 +1889,31 @@ function ProfileScreen({ profile }: { profile: UserProfile }) {
     setBusy(true);
     setError('');
     try {
-      await reloadProfile();
+      await Promise.all([reloadProfile(), refreshSocial(), loadDiscover(discoverSearch)]);
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : 'Unable to refresh your profile.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function shareStatus() {
+    const text = statusText.trim();
+    if (!text || statusBusy) return;
+    setStatusBusy(true);
+    setError('');
+    try {
+      await api.request<SocialStatus>('/social/stories', {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      });
+      setStatusText('');
+      setStatusComposerOpen(false);
+      await refreshSocial();
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Unable to share your status.');
+    } finally {
+      setStatusBusy(false);
     }
   }
 
@@ -1577,69 +1930,240 @@ function ProfileScreen({ profile }: { profile: UserProfile }) {
   }
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.scrollContent}>
-      <ScreenHeader title={displayName} subtitle="My EKUSA" />
-      <View style={styles.profileCard}>
-        <Avatar size={82} name={initials || displayName} uri={profile.profile?.avatarUrl} />
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void changeProfilePicture()} style={styles.profilePictureButton}>
-          <Text style={styles.profilePictureButtonText}>{busy ? 'Please wait…' : 'Change profile picture'}</Text>
+    <>
+      <ScrollView style={styles.screen} contentContainerStyle={styles.socialProfileContent}>
+        <View style={styles.instagramProfileHeader}>
+          <Text style={styles.instagramHandle}>@{profile.username}</Text>
+          <View style={styles.profileHeaderActions}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Refresh profile" onPress={() => void refresh()} style={styles.profileHeaderAction}>
+              <Text style={styles.profileHeaderActionText}>↻</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        <View style={styles.instagramProfileSummary}>
+          <Pressable accessibilityRole="button" accessibilityLabel={stories.some(story => story.author.id === profile.id) ? 'View your status' : 'Add a status'} onPress={() => {
+            const ownStory = latestStories.find(story => story.author.id === profile.id);
+            if (ownStory) setViewingStory(ownStory);
+            else setStatusComposerOpen(true);
+          }}>
+            <Avatar size={80} name={initials || displayName} uri={profile.profile?.avatarUrl} story={stories.some(story => story.author.id === profile.id)} />
+          </Pressable>
+          <View style={styles.profileStats}>
+            <View style={styles.profileStat}>
+              <Text style={styles.profileStatValue}>{stories.filter(story => story.author.id === profile.id).length}</Text>
+              <Text style={styles.profileStatLabel}>status updates</Text>
+            </View>
+            <Pressable accessibilityRole="button" onPress={() => void showNetwork('followers')} style={styles.profileStat}>
+              <Text style={styles.profileStatValue}>{socialSummary.followerCount}</Text>
+              <Text style={styles.profileStatLabel}>followers</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => void showNetwork('following')} style={styles.profileStat}>
+              <Text style={styles.profileStatValue}>{socialSummary.followingCount}</Text>
+              <Text style={styles.profileStatLabel}>following</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        <View style={styles.profileIdentity}>
+          <Text style={styles.profileIdentityName}>{displayName}</Text>
+          <Text style={styles.profileIdentityMeta}>{course} · @{profile.username}</Text>
+          {profile.profile?.bio ? <Text style={styles.profileIdentityBio}>{profile.profile.bio}</Text> : null}
+          <Text style={styles.profileIdentityMeta}>{profile.email}</Text>
+        </View>
+
+        <View style={styles.profileActionsRow}>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void changeProfilePicture()} style={styles.profileActionButton}>
+            <Text style={styles.profileActionButtonText}>{busy ? 'Please wait…' : 'Edit profile photo'}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => setStatusComposerOpen(true)} style={[styles.profileActionButton, styles.profileActionPrimary]}>
+            <Text style={[styles.profileActionButtonText, styles.profileActionPrimaryText]}>Share status</Text>
+          </Pressable>
+        </View>
+        <View style={styles.profileSectionHeader}>
+          <Text style={styles.profileSectionTitle}>Status updates</Text>
+          <Text style={styles.profileSectionMeta}>Text · expires after 24 hours</Text>
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.storyRail}>
+          <Pressable accessibilityRole="button" onPress={() => {
+            const ownStory = latestStories.find(story => story.author.id === profile.id);
+            if (ownStory) setViewingStory(ownStory);
+            else setStatusComposerOpen(true);
+          }} style={styles.storyTile}>
+            <View style={styles.storyTileAvatar}>
+              <Avatar size={54} name={initials || displayName} uri={profile.profile?.avatarUrl} story={stories.some(story => story.author.id === profile.id)} />
+              {!stories.some(story => story.author.id === profile.id) ? <View style={styles.storyAddBadge}><Text style={styles.storyAddBadgeText}>+</Text></View> : null}
+            </View>
+            <Text numberOfLines={1} style={styles.storyTileLabel}>Your status</Text>
+          </Pressable>
+          {latestStories.filter(story => story.author.id !== profile.id).map(story => (
+            <Pressable key={story.id} accessibilityRole="button" onPress={() => setViewingStory(story)} style={styles.storyTile}>
+              <View style={styles.storyTileAvatar}>
+                <Avatar size={54} name={story.author.profile?.displayName || story.author.username} uri={story.author.profile?.avatarUrl} story />
+              </View>
+              <Text numberOfLines={1} style={styles.storyTileLabel}>{story.author.profile?.displayName || story.author.username}</Text>
+            </Pressable>
+          ))}
+          {!latestStories.length ? <Text style={styles.profileSectionMeta}>Follow members to see their status updates here.</Text> : null}
+        </ScrollView>
+
+        <View style={styles.profileSectionHeader}>
+          <Text style={styles.profileSectionTitle}>Discover people</Text>
+          <Text style={styles.profileSectionMeta}>Find EKUSA members to follow</Text>
+        </View>
+        <View style={[styles.searchBox, styles.discoverSearchBox]}>
+          <Text style={styles.searchIcon}>⌕</Text>
+          <TextInput
+            value={discoverSearch}
+            onChangeText={value => {
+              setDiscoverSearch(value);
+              void loadDiscover(value);
+            }}
+            placeholder="Search name, username or course"
+            placeholderTextColor={colors.muted}
+            style={styles.searchInput}
+            autoCapitalize="none"
+          />
+        </View>
+        {discoverLoading ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
+        {!discoverLoading && discoverUsers.map(user => (
+          <View key={user.id} style={styles.discoverPersonRow}>
+            <Avatar size={44} name={user.profile?.displayName || user.username} uri={user.profile?.avatarUrl} story={stories.some(story => story.author.id === user.id)} />
+            <View style={styles.discoverPersonInfo}>
+              <Text style={styles.rowTitle}>{user.profile?.displayName || user.username}</Text>
+              <Text numberOfLines={1} style={styles.cardMeta}>@{user.username}{user.profile?.course ? ` · ${user.profile.course}` : ''}</Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              disabled={Boolean(busyFollowId)}
+              onPress={() => void toggleFollow(user)}
+              style={[styles.followButton, user.isFollowing && styles.followButtonFollowing]}
+            >
+              <Text style={[styles.followButtonText, user.isFollowing && styles.followButtonFollowingText]}>
+                {busyFollowId === user.id ? '…' : user.isFollowing ? 'Following' : 'Follow'}
+              </Text>
+            </Pressable>
+          </View>
+        ))}
+        {!discoverLoading && !discoverUsers.length ? <Text style={styles.profileSectionMeta}>No members found. Try another search.</Text> : null}
+
+        <View style={styles.profileSectionHeader}>
+          <Text style={styles.profileSectionTitle}>Account</Text>
+        </View>
+        {[
+          ['Interests', profile.profile?.interests?.length ? profile.profile.interests.join(', ') : 'No interests added'],
+          ['Discoverability', profile.profile?.isDiscoverable ? 'Your profile can be discovered' : 'Your profile is hidden'],
+          ['Membership', profile.status === 'VERIFIED' ? 'Verified member' : 'Membership pending'],
+        ].map(([title, subtitle]) => (
+          <View key={title} style={styles.profileInfoRow}>
+            <Text style={styles.profileInfoTitle}>{title}</Text>
+            <Text style={styles.profileInfoSubtitle}>{subtitle}</Text>
+          </View>
+        ))}
+        {error ? <Text accessibilityRole="alert" style={styles.inlineError}>{error}</Text> : null}
+        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void signOut()} style={styles.signOutButton}>
+          <Text style={styles.signOutText}>{busy ? 'Please wait…' : 'Sign out'}</Text>
         </Pressable>
-        <Text style={styles.profileName}>{displayName}</Text>
-        <Text style={styles.profileHandle}>@{profile.username} · {course}</Text>
-        <Text style={styles.profileEmail}>{profile.email}</Text>
-        <View style={styles.memberPill}><View style={styles.memberDot} /><Text style={styles.memberText}>Verified EKUSA member</Text></View>
-      </View>
-      {profile.profile?.bio ? <Text style={styles.profileBio}>{profile.profile.bio}</Text> : null}
-      {error ? <Text accessibilityRole="alert" style={styles.inlineError}>{error}</Text> : null}
-      <Pressable disabled={busy} onPress={() => void refresh()} style={styles.secondaryButton}>
-        <Text style={styles.secondaryButtonText}>{busy ? 'Please wait…' : 'Refresh profile'}</Text>
-      </Pressable>
-      {[
-        ['○', 'Interests', profile.profile?.interests?.length ? profile.profile.interests.join(', ') : 'No interests added'],
-        ['◈', 'Discoverability', profile.profile?.isDiscoverable ? 'Your profile can be discovered' : 'Your profile is hidden'],
-        ['♢', 'Membership', profile.status === 'VERIFIED' ? 'Verified member' : 'Membership pending'],
-        ['⌘', 'Account', profile.email],
-      ].map(([icon, title, subtitle]) => (
-        <Pressable key={title} style={styles.settingRow}>
-          <View style={styles.settingIcon}><Text style={{ color: colors.deep, fontSize: 17 }}>{icon}</Text></View>
-          <View style={{ flex: 1 }}><Text style={styles.settingTitle}>{title}</Text><Text style={styles.cardMeta}>{subtitle}</Text></View>
-          <Text style={styles.chevron}>›</Text>
-        </Pressable>
-      ))}
-      <Pressable accessibilityRole="button" disabled={busy} onPress={() => void signOut()} style={styles.signOutButton}>
-        <Text style={styles.signOutText}>{busy ? 'Please wait…' : 'Sign out'}</Text>
-      </Pressable>
-    </ScrollView>
+      </ScrollView>
+
+      <Modal visible={statusComposerOpen} animationType="slide" onRequestClose={() => setStatusComposerOpen(false)}>
+        <SafeAreaView style={styles.modalScreen}>
+          <View style={styles.modalHeader}>
+            <View><Text style={styles.modalTitle}>Share a status</Text><Text style={styles.modalSubtitle}>Text only · visible to your followers for 24 hours</Text></View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setStatusComposerOpen(false)} style={styles.modalClose}><Text style={styles.modalCloseText}>×</Text></Pressable>
+          </View>
+          <View style={styles.statusComposerContent}>
+            <TextInput
+              value={statusText}
+              onChangeText={setStatusText}
+              placeholder="What would you like to share?"
+              placeholderTextColor={colors.muted}
+              style={styles.statusComposerInput}
+              multiline
+              maxLength={500}
+              autoFocus
+            />
+            <Text style={styles.statusCharacterCount}>{statusText.length}/500</Text>
+            <Pressable accessibilityRole="button" disabled={!statusText.trim() || statusBusy} onPress={() => void shareStatus()} style={[styles.authSubmit, (!statusText.trim() || statusBusy) && styles.buttonDisabled]}>
+              <Text style={styles.authSubmitText}>{statusBusy ? 'Sharing…' : 'Share status'}</Text>
+            </Pressable>
+            {error ? <Text accessibilityRole="alert" style={styles.inlineError}>{error}</Text> : null}
+          </View>
+        </SafeAreaView>
+      </Modal>
+
+      <Modal visible={Boolean(viewingStory)} animationType="fade" transparent onRequestClose={() => setViewingStory(null)}>
+        <View style={styles.storyViewerBackdrop}>
+          <View style={styles.storyViewerCard}>
+            {viewingStory ? (
+              <>
+                <View style={styles.storyViewerHeader}>
+                  <Avatar size={42} name={viewingStory.author.profile?.displayName || viewingStory.author.username} uri={viewingStory.author.profile?.avatarUrl} story />
+                  <View style={styles.storyViewerByline}>
+                    <Text style={styles.rowTitle}>{viewingStory.author.profile?.displayName || viewingStory.author.username}</Text>
+                    <Text style={styles.cardMeta}>@{viewingStory.author.username} · {new Date(viewingStory.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</Text>
+                  </View>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Close status" onPress={() => setViewingStory(null)}><Text style={styles.modalCloseText}>×</Text></Pressable>
+                </View>
+                <Text style={styles.storyViewerText}>{viewingStory.text}</Text>
+                <Text style={styles.profileSectionMeta}>Text status · expires in 24 hours</Text>
+              </>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={networkOpen} animationType="slide" onRequestClose={() => setNetworkOpen(false)}>
+        <SafeAreaView style={styles.modalScreen}>
+          <View style={styles.modalHeader}>
+            <View><Text style={styles.modalTitle}>{networkKind === 'followers' ? 'Followers' : 'Following'}</Text><Text style={styles.modalSubtitle}>Your EKUSA community</Text></View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setNetworkOpen(false)} style={styles.modalClose}><Text style={styles.modalCloseText}>×</Text></Pressable>
+          </View>
+          {networkLoading ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
+          <ScrollView contentContainerStyle={styles.listContent}>
+            {networkUsers.map(user => (
+              <View key={user.id} style={styles.discoverPersonRow}>
+                <Avatar size={44} name={user.profile?.displayName || user.username} uri={user.profile?.avatarUrl} story={stories.some(story => story.author.id === user.id)} />
+                <View style={styles.discoverPersonInfo}>
+                  <Text style={styles.rowTitle}>{user.profile?.displayName || user.username}</Text>
+                  <Text style={styles.cardMeta}>@{user.username}</Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={Boolean(busyFollowId)}
+                  onPress={() => void toggleFollow(user)}
+                  style={[styles.followButton, user.isFollowing && styles.followButtonFollowing]}
+                >
+                  <Text style={[styles.followButtonText, user.isFollowing && styles.followButtonFollowingText]}>
+                    {busyFollowId === user.id ? '…' : user.isFollowing ? 'Following' : 'Follow'}
+                  </Text>
+                </Pressable>
+              </View>
+            ))}
+            {!networkLoading && !networkUsers.length ? <Text style={styles.profileSectionMeta}>No {networkKind} yet.</Text> : null}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+    </>
   );
 }
 
 function ConnectScreen() {
-  const [current, setCurrent] = useState(0);
-  const profiles = [
-    { name: 'Brian Mwangi', department: 'Information Technology', year: 'Year 3', bio: 'Building useful things and looking for teammates for the next innovation challenge.', interests: ['Technology', 'Startups', 'Football'], goal: 'Finding project partners' },
-    { name: 'Faith Wanjiku', department: 'Civil Engineering', year: 'Year 2', bio: 'Campus explorer, design enthusiast and always open to good conversations.', interests: ['Design', 'Campus life', 'Travel'], goal: 'Making friends' },
-  ];
-  const profile = profiles[current % profiles.length];
-
   return (
     <View style={styles.screen}>
       <ScreenHeader title="Connect" subtitle="Discover EKUSA students" />
-      <View style={styles.connectContent}>
-        <View style={styles.profileCardConnect}>
-          <View style={styles.connectPhoto}><Text style={styles.connectInitial}>{profile.name[0]}</Text></View>
-          <View style={styles.connectDetails}>
-            <Text style={styles.profileName}>{profile.name}</Text>
-            <Text style={styles.profileHandle}>{profile.department} · {profile.year}</Text>
-            <Text style={styles.connectBio}>{profile.bio}</Text>
-            <View style={styles.chips}>
-              {profile.interests.map(i => <View key={i} style={styles.interestChip}><Text style={styles.interestText}>{i}</Text></View>)}
-            </View>
-            <View style={styles.goalPill}><Text style={styles.goalText}>✦ {profile.goal}</Text></View>
+      <View style={styles.connectComingSoonContent}>
+        <View style={styles.connectComingSoonCard}>
+          <View style={styles.connectComingSoonIcon}>
+            <TabSvgIcon name="Connect" size={38} color={colors.deep} />
           </View>
-        </View>
-        <View style={styles.connectActions}>
-          <Pressable style={[styles.connectButton, styles.passButton]} onPress={() => setCurrent(v => v + 1)}><Text style={styles.passText}>×</Text></Pressable>
-          <Pressable style={[styles.connectButton, styles.likeButton]} onPress={() => setCurrent(v => v + 1)}><Text style={styles.likeText}>♥</Text></Pressable>
+          <View style={styles.connectComingSoonBadge}>
+            <Text style={styles.connectComingSoonBadgeText}>COMING SOON</Text>
+          </View>
+          <Text style={styles.connectComingSoonTitle}>Connect</Text>
+          <Text style={styles.connectComingSoonDescription}>
+            This section is being prepared and will be available in a future EKUSA update.
+          </Text>
         </View>
       </View>
     </View>
@@ -1723,27 +2247,27 @@ function AuthenticatedApp() {
       {tab === 'Profile' && <ProfileScreen profile={profile} />}
       {tab === 'Connect' && <ConnectScreen />}
       <View style={styles.tabBar}>
-        {tabs.map(item => {
-          const active = tab === item.name;
+        {tabs.map(name => {
+          const active = tab === name;
           return (
             <Pressable
-              key={item.name}
+              key={name}
               accessibilityRole="button"
-              accessibilityLabel={item.name === 'Messages' && unreadCount ? `${item.name}, ${unreadCount} unread` : item.name}
+              accessibilityLabel={name === 'Messages' && unreadCount ? `${name}, ${unreadCount} unread` : name}
               accessibilityState={{ selected: active }}
               style={styles.tabItem}
-              onPress={() => setTab(item.name)}
+              onPress={() => setTab(name)}
             >
               {active && <View style={styles.activeIndicator} />}
               <View style={styles.tabIconWrap}>
-                <MaterialCommunityIcons name={item.icon} size={23} color={active ? colors.deep : colors.muted} />
-                {item.name === 'Messages' && unreadCount > 0 ? (
+                <TabSvgIcon name={name} size={23} color={active ? colors.deep : colors.muted} />
+                {name === 'Messages' && unreadCount > 0 ? (
                   <View style={styles.tabUnreadBadge}>
                     <Text style={styles.tabUnreadBadgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
                   </View>
                 ) : null}
               </View>
-              <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{item.name}</Text>
+              <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{name}</Text>
             </Pressable>
           );
         })}
@@ -1753,10 +2277,23 @@ function AuthenticatedApp() {
 }
 
 export default function App() {
+  const [nativeIconFontLoaded, iconFontError] = useFonts(
+    Platform.OS === 'web' ? {} : MaterialCommunityIcons.font,
+  );
+  const iconFontLoaded = Platform.OS !== 'web' && nativeIconFontLoaded;
+
+  useEffect(() => {
+    if (iconFontError) {
+      console.error('Unable to load MaterialCommunity icons; displaying text fallbacks instead.', iconFontError);
+    }
+  }, [iconFontError]);
+
   return (
-    <AuthProvider>
-      <AuthenticatedApp />
-    </AuthProvider>
+    <IconFontContext.Provider value={iconFontLoaded}>
+      <AuthProvider>
+        <AuthenticatedApp />
+      </AuthProvider>
+    </IconFontContext.Provider>
   );
 }
 
@@ -1807,6 +2344,8 @@ const styles = StyleSheet.create({
   notificationBadge: { position: 'absolute', top: -3, right: -4, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, backgroundColor: colors.error, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.white },
   notificationBadgeText: { color: colors.white, fontSize: 9, lineHeight: 12, fontWeight: '900' },
   avatar: { backgroundColor: colors.pale, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.white },
+  storyAvatarRing: { borderWidth: 2, borderColor: '#E1306C', padding: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },
+  storyAvatarGap: { alignItems: 'center', justifyContent: 'center' },
   welcomeCard: { minHeight: 166, marginTop: 4, borderRadius: 24, padding: 24, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },
   welcomeEyebrow: { color: colors.white, fontSize: 11, fontWeight: '800', letterSpacing: 1.4, marginBottom: 8 },
   welcomeTitle: { color: colors.white, fontSize: 27, lineHeight: 32, fontWeight: '900' },
@@ -1832,9 +2371,10 @@ const styles = StyleSheet.create({
   eventInfo: { padding: 12 },
   eventDate: { color: colors.deep, fontSize: 11, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 0.5 },
   quickGrid: { flexDirection: 'row', gap: 8 },
-  quickAction: { flex: 1, height: 88, backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  quickIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.pale, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
-  quickLabel: { color: colors.text, fontSize: 11, fontWeight: '700' },
+  quickAction: { flex: 1, height: 88, backgroundColor: '#F0F9FF', borderRadius: 16, borderWidth: 1, borderColor: '#BAE6FD', alignItems: 'center', justifyContent: 'center', shadowColor: colors.deep, shadowOpacity: 0.08, shadowRadius: 7, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
+  quickActionPressed: { backgroundColor: '#DDF3FF', borderColor: colors.primary, transform: [{ scale: 0.98 }] },
+  quickIcon: { width: 40, height: 40, borderRadius: 14, backgroundColor: colors.deep, alignItems: 'center', justifyContent: 'center', marginBottom: 7 },
+  quickLabel: { color: colors.deep, fontSize: 11, fontWeight: '800' },
   segment: { marginHorizontal: 20, height: 44, backgroundColor: '#EAF4FB', borderRadius: 12, flexDirection: 'row', padding: 4 },
   segmentItem: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
   segmentLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
@@ -1890,7 +2430,9 @@ const styles = StyleSheet.create({
   messageBubble: { maxWidth: '84%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
   messageText: { color: colors.text, fontSize: 14, lineHeight: 20 },
   messageTextMine: { color: colors.white },
-  messageTime: { color: colors.muted, fontSize: 10, textAlign: 'right', marginTop: 5 },
+  messageMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 5, marginTop: 5 },
+  messageTime: { color: colors.muted, fontSize: 10, textAlign: 'right' },
+  messageStatus: { fontSize: 13, fontWeight: '800', letterSpacing: -2 },
   messageTimeMine: { color: '#D8F1FF' },
   messageComposer: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.border },
   threadComposerDock: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 14, marginTop: 8, marginBottom: 12 },
@@ -1925,7 +2467,8 @@ const styles = StyleSheet.create({
   noWallpaperPreview: { width: '100%', height: 118, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9' },
   wallpaperOptionFooter: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10 },
   conversationRow: { height: 78, backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center' },
-  conversationAvatar: { width: 54, height: 54, alignItems: 'center', justifyContent: 'center' },
+  conversationAvatar: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center' },
+  conversationSummary: { flex: 1, marginLeft: 12, justifyContent: 'center' },
   avatarUnreadBadge: { position: 'absolute', top: -1, right: -1, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: colors.error, borderWidth: 1.5, borderColor: colors.white, alignItems: 'center', justifyContent: 'center' },
   avatarUnreadBadgeText: { color: colors.white, fontSize: 9, lineHeight: 11, fontWeight: '900' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
@@ -1947,34 +2490,68 @@ const styles = StyleSheet.create({
   registerPill: { alignSelf: 'flex-start', marginTop: 14, backgroundColor: colors.pale, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
   registerText: { color: colors.deep, fontSize: 11, fontWeight: '800' },
   profileCard: { minHeight: 270, borderRadius: 24, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', paddingVertical: 20, marginBottom: 12 },
+  socialProfileContent: { paddingHorizontal: 20, paddingBottom: 36 },
+  instagramProfileHeader: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  instagramHandle: { color: colors.text, fontSize: 19, fontWeight: '900' },
+  profileHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  profileHeaderAction: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  profileHeaderActionText: { color: colors.text, fontSize: 23, lineHeight: 26, fontWeight: '700' },
+  instagramProfileSummary: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
+  profileStats: { flex: 1, flexDirection: 'row', justifyContent: 'space-around', marginLeft: 10 },
+  profileStat: { minWidth: 64, alignItems: 'center', justifyContent: 'center', paddingVertical: 6 },
+  profileStatValue: { color: colors.text, fontSize: 18, fontWeight: '900' },
+  profileStatLabel: { color: colors.secondary, fontSize: 11, marginTop: 2 },
+  profileIdentity: { marginTop: 4 },
+  profileIdentityName: { color: colors.text, fontSize: 15, fontWeight: '900' },
+  profileIdentityMeta: { color: colors.secondary, fontSize: 12, marginTop: 3 },
+  profileIdentityBio: { color: colors.text, fontSize: 13, lineHeight: 19, marginTop: 5 },
+  profileActionsRow: { flexDirection: 'row', gap: 8, marginTop: 15 },
+  profileActionButton: { flex: 1, height: 40, borderRadius: 11, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  profileActionButtonText: { color: colors.text, fontSize: 12, fontWeight: '800' },
+  profileActionPrimary: { backgroundColor: colors.deep, borderColor: colors.deep },
+  profileActionPrimaryText: { color: colors.white },
+  profileSectionHeader: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },
+  profileSectionTitle: { color: colors.text, fontSize: 15, fontWeight: '900' },
+  profileSectionMeta: { color: colors.muted, fontSize: 11, flexShrink: 1, textAlign: 'right' },
+  storyRail: { gap: 12, paddingVertical: 6, paddingRight: 20 },
+  storyTile: { width: 72, alignItems: 'center', gap: 6 },
+  storyTileAvatar: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center', position: 'relative' },
+  storyTileLabel: { maxWidth: 72, color: colors.secondary, fontSize: 10, textAlign: 'center' },
+  storyAddBadge: { position: 'absolute', right: 0, bottom: 0, width: 21, height: 21, borderRadius: 11, borderWidth: 2, borderColor: colors.white, backgroundColor: colors.deep, alignItems: 'center', justifyContent: 'center' },
+  storyAddBadgeText: { color: colors.white, fontSize: 16, lineHeight: 18, fontWeight: '700' },
+  discoverSearchBox: { marginHorizontal: 0, marginTop: 0, marginBottom: 8 },
+  discoverPersonRow: { minHeight: 68, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 8, marginTop: 7, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
+  discoverPersonInfo: { flex: 1, marginLeft: 10 },
+  followButton: { minWidth: 82, height: 34, borderRadius: 9, backgroundColor: colors.deep, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 9 },
+  followButtonText: { color: colors.white, fontSize: 11, fontWeight: '800' },
+  followButtonFollowing: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
+  followButtonFollowingText: { color: colors.text },
+  profileInfoRow: { minHeight: 54, justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: colors.border },
+  profileInfoTitle: { color: colors.text, fontSize: 12, fontWeight: '800' },
+  profileInfoSubtitle: { color: colors.secondary, fontSize: 11, marginTop: 3 },
+  statusComposerContent: { flex: 1, padding: 20 },
+  statusComposerInput: { minHeight: 190, borderRadius: 18, padding: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, color: colors.text, fontSize: 17, lineHeight: 24, textAlignVertical: 'top' },
+  statusCharacterCount: { color: colors.muted, fontSize: 11, textAlign: 'right', marginTop: 8 },
+  storyViewerBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(16, 42, 67, 0.76)', padding: 20 },
+  storyViewerCard: { width: '100%', maxWidth: 460, minHeight: 300, borderRadius: 24, backgroundColor: colors.white, padding: 20, justifyContent: 'space-between' },
+  storyViewerHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  storyViewerByline: { flex: 1 },
+  storyViewerText: { color: colors.text, fontSize: 24, lineHeight: 34, fontWeight: '700', textAlign: 'center', paddingHorizontal: 12 },
   profilePictureButton: { backgroundColor: colors.pale, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, marginTop: 8 },
   profilePictureButtonText: { color: colors.deep, fontSize: 11, fontWeight: '800' },
   profileName: { color: colors.text, fontSize: 21, fontWeight: '900', marginTop: 10 },
   profileHandle: { color: colors.secondary, fontSize: 13, marginTop: 4 },
-  memberPill: { height: 32, borderRadius: 16, backgroundColor: '#DCFCE7', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, marginTop: 12 },
-  memberDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.success, marginRight: 7 },
-  memberText: { color: '#166534', fontSize: 11, fontWeight: '800' },
   settingRow: { height: 72, backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginTop: 8, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 },
   settingIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.pale, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   settingTitle: { color: colors.text, fontSize: 15, fontWeight: '800' },
   chevron: { color: colors.muted, fontSize: 26 },
-  connectContent: { flex: 1, justifyContent: 'center', paddingHorizontal: 20, paddingBottom: 24 },
-  profileCardConnect: { height: 470, backgroundColor: colors.white, borderRadius: 28, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
-  connectPhoto: { height: 250, backgroundColor: '#BAE6FD', alignItems: 'center', justifyContent: 'center' },
-  connectInitial: { color: colors.deep, fontSize: 82, fontWeight: '900' },
-  connectDetails: { flex: 1, padding: 18 },
-  connectBio: { color: colors.secondary, fontSize: 13, lineHeight: 19, marginTop: 10 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
-  interestChip: { backgroundColor: colors.pale, borderRadius: 12, paddingHorizontal: 9, paddingVertical: 6 },
-  interestText: { color: colors.deep, fontSize: 11, fontWeight: '700' },
-  goalPill: { alignSelf: 'flex-start', marginTop: 12, backgroundColor: '#EAFBF1', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7 },
-  goalText: { color: '#166534', fontSize: 11, fontWeight: '800' },
-  connectActions: { height: 82, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 28 },
-  connectButton: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
-  passButton: {},
-  likeButton: { backgroundColor: colors.deep, borderColor: colors.deep },
-  passText: { color: colors.secondary, fontSize: 34, lineHeight: 38 },
-  likeText: { color: colors.white, fontSize: 22 },
+  connectComingSoonContent: { flex: 1, justifyContent: 'center', paddingHorizontal: 20, paddingBottom: 24 },
+  connectComingSoonCard: { alignItems: 'center', paddingHorizontal: 24, paddingVertical: 32, borderRadius: 24, backgroundColor: '#EFF8FF', borderWidth: 1, borderColor: '#BAE6FD' },
+  connectComingSoonIcon: { width: 76, height: 76, borderRadius: 24, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', marginBottom: 18 },
+  connectComingSoonBadge: { backgroundColor: colors.pale, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
+  connectComingSoonBadgeText: { color: colors.deep, fontSize: 10, fontWeight: '900', letterSpacing: 0.8 },
+  connectComingSoonTitle: { color: colors.text, fontSize: 24, fontWeight: '900', marginTop: 16 },
+  connectComingSoonDescription: { color: colors.secondary, fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 8 },
   tabBar: { height: 76, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.border, flexDirection: 'row', paddingTop: 8, paddingBottom: 8, shadowColor: '#102A43', shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: -3 }, elevation: 8 },
   tabItem: { flex: 1, alignItems: 'center', justifyContent: 'center', position: 'relative', gap: 2 },
   activeIndicator: { position: 'absolute', top: -9, width: 34, height: 3, borderRadius: 2, backgroundColor: colors.primary },

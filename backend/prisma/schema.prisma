@@ -71,6 +71,9 @@ model User {
   connectActionsReceived ConnectionAction[] @relation("ConnectionTarget")
   matchesA        Match[]              @relation("MatchUserA")
   matchesB        Match[]              @relation("MatchUserB")
+  following       UserFollow[]         @relation("UserFollowing")
+  followers       UserFollow[]         @relation("UserFollowers")
+  statuses        StatusUpdate[]
 }
 
 model UserProfile {
@@ -84,6 +87,29 @@ model UserProfile {
   interests   String[]
   isDiscoverable Boolean @default(true)
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserFollow {
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+  follower    User     @relation("UserFollowing", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User     @relation("UserFollowers", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followingId, createdAt])
+}
+
+model StatusUpdate {
+  id        String   @id @default(uuid())
+  authorId  String
+  text      String   @db.VarChar(500)
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([authorId, expiresAt])
+  @@index([expiresAt])
 }
 
 model UserRole {
