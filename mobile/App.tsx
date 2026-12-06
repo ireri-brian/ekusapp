@@ -1278,7 +1278,7 @@ function MessagesScreen({
           </View>
           {pickerError ? <Text accessibilityRole="alert" style={styles.inlineError}>{pickerError}</Text> : null}
           {loadingPeople ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
-          <ScrollView contentContainerStyle={styles.listContent}>
+          <ScrollView contentContainerStyle={[styles.listContent, styles.seamlessListContent]}>
             {!loadingPeople && people.map(person => (
               <Pressable
                 key={person.id}
@@ -2727,7 +2727,8 @@ const styles = StyleSheet.create({
   forumBodyInput: { minHeight: 180, paddingVertical: 14 },
   forumComment: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 13 },
   forumCommentHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  inboxListContent: { paddingBottom: 94 },
+  inboxListContent: { paddingHorizontal: 0, paddingTop: 8, paddingBottom: 94, gap: 0 },
+  seamlessListContent: { paddingHorizontal: 0, paddingTop: 8, gap: 0 },
   inboxLoader: { marginTop: 20 },
   newConversationButton: { position: 'absolute', right: 20, bottom: 18, minHeight: 54, borderRadius: 27, paddingHorizontal: 18, backgroundColor: colors.deep, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, elevation: 5, shadowColor: '#102A43', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
   newConversationIcon: { color: colors.white, fontSize: 24, fontWeight: '500', lineHeight: 28 },
@@ -2784,7 +2785,7 @@ const styles = StyleSheet.create({
   wallpaperPreview: { width: '100%', height: 118, backgroundColor: colors.background },
   noWallpaperPreview: { width: '100%', height: 118, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9' },
   wallpaperOptionFooter: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10 },
-  conversationRow: { height: 78, backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center' },
+  conversationRow: { height: 76, backgroundColor: 'transparent', paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center' },
   conversationAvatar: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center' },
   conversationSummary: { flex: 1, marginLeft: 12, justifyContent: 'center' },
   avatarUnreadBadge: { position: 'absolute', top: -1, right: -1, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: colors.error, borderWidth: 1.5, borderColor: colors.white, alignItems: 'center', justifyContent: 'center' },
