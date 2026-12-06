@@ -7,8 +7,9 @@ services:
       - ../backend/.env
     environment:
       NODE_ENV: production
-    expose:
-      - "3002"
+      PORT: 3002
+    ports:
+      - "127.0.0.1:3002:3002"
     command: sh -c "npx prisma migrate deploy && npm run start:prod"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
@@ -28,8 +29,8 @@ services:
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-https://api.example.com/api/v1}
     restart: unless-stopped
-    expose:
-      - "5173"
+    ports:
+      - "127.0.0.1:5173:5173"
     logging:
       driver: json-file
       options:
@@ -38,6 +39,7 @@ services:
 
   caddy:
     image: caddy:2-alpine
+    profiles: ["standalone-caddy"]
     restart: unless-stopped
     depends_on:
       api:
