@@ -72,6 +72,7 @@ const iconFallbacks: Record<string, string> = {
   'check-circle': '✓',
   'image-off-outline': '▧',
   'image-plus-outline': '⊕',
+  'image-multiple-outline': '▦',
   'emoticon-outline': '☺',
   send: '➤',
   magnify: '⌕',
@@ -856,81 +857,102 @@ function MemberProfileModal({
   return (
     <Modal visible={Boolean(userId)} animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={styles.modalScreen}>
-        <View style={styles.modalHeader}>
+        <View style={[styles.modalHeader, styles.publicProfileHeader]}>
           <View>
-            <Text style={styles.modalTitle} numberOfLines={1}>{person ? `@${person.username}` : 'Member profile'}</Text>
-            <Text style={styles.modalSubtitle}>EKUSA community</Text>
+            <Text style={[styles.modalTitle, styles.publicProfileHeaderTitle]} numberOfLines={1}>{person ? `@${person.username}` : 'Member profile'}</Text>
+            <Text style={[styles.modalSubtitle, styles.publicProfileHeaderSubtitle]}>EKUSA community</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Close profile" onPress={onClose} style={styles.modalClose}><Text style={styles.modalCloseText}>×</Text></Pressable>
         </View>
         {loading ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
         {person ? (
           <ScrollView contentContainerStyle={styles.publicProfileContent}>
-            <View style={styles.publicProfileSummary}>
-              <View style={styles.publicProfileAvatar}>
-                <Avatar size={96} name={person.profile?.displayName || person.username} uri={person.profile?.avatarUrl} />
+            <View style={styles.publicProfileCard}>
+              <View style={styles.publicProfileSummary}>
+                <View style={styles.publicProfileAvatar}>
+                  <View style={styles.publicProfileAvatarRing}>
+                    <Avatar size={90} name={person.profile?.displayName || person.username} uri={person.profile?.avatarUrl} />
+                  </View>
+                </View>
+                <View style={styles.publicProfileStats}>
+                  <View style={styles.publicProfileStat}>
+                    <Text style={styles.publicProfileStatValue}>{person.followerCount ?? 0}</Text>
+                    <Text style={styles.publicProfileStatLabel}>{person.followerCount === 1 ? 'follower' : 'followers'}</Text>
+                  </View>
+                  <View style={styles.publicProfileStatDivider} />
+                  <View style={styles.publicProfileStat}>
+                    <Text style={styles.publicProfileStatValue}>{person.followingCount ?? 0}</Text>
+                    <Text style={styles.publicProfileStatLabel}>following</Text>
+                  </View>
+                </View>
               </View>
-              <View style={styles.publicProfileStats}>
-                <View style={styles.publicProfileStat}>
-                  <Text style={styles.publicProfileStatValue}>{person.followerCount ?? 0}</Text>
-                  <Text style={styles.publicProfileStatLabel}>{person.followerCount === 1 ? 'follower' : 'followers'}</Text>
-                </View>
-                <View style={styles.publicProfileStat}>
-                  <Text style={styles.publicProfileStatValue}>{person.followingCount ?? 0}</Text>
-                  <Text style={styles.publicProfileStatLabel}>following</Text>
-                </View>
+              <View style={styles.publicProfileIdentity}>
+                <Text style={styles.publicProfileName}>{person.profile?.displayName || person.username}</Text>
+                {person.profile?.course || person.profile?.academicYear ? (
+                  <Text style={styles.publicProfileHandle}>
+                    {[person.profile.course, person.profile.academicYear].filter(Boolean).join(' · ')}
+                  </Text>
+                ) : null}
+                {person.profile?.bio ? <Text style={styles.publicProfileBio}>{person.profile.bio}</Text> : null}
+                {person.profile?.instagramHandle || person.profile?.tiktokHandle ? (
+                  <View style={styles.socialLinks}>
+                    {person.profile.instagramHandle ? (
+                      <Pressable
+                        accessibilityRole="link"
+                        onPress={() => openSocialProfile('instagram', person.profile!.instagramHandle!)}
+                        style={styles.socialLinkButton}
+                      >
+                        <Text style={styles.socialLinkText}>Instagram · @{person.profile.instagramHandle.replace(/^@/, '')}</Text>
+                      </Pressable>
+                    ) : null}
+                    {person.profile.tiktokHandle ? (
+                      <Pressable
+                        accessibilityRole="link"
+                        onPress={() => openSocialProfile('tiktok', person.profile!.tiktokHandle!)}
+                        style={styles.socialLinkButton}
+                      >
+                        <Text style={styles.socialLinkText}>TikTok · @{person.profile.tiktokHandle.replace(/^@/, '')}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
+                {person.isFriend ? (
+                  <View style={styles.friendBadge}><Text style={styles.friendBadgeText}>✦ Friends</Text></View>
+                ) : person.isFollowedBy ? (
+                  <Text style={styles.followsYouLabel}>Follows you</Text>
+                ) : null}
+              </View>
+              <View style={styles.publicProfileActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() => void toggleFollow()}
+                  style={[styles.profileActionButton, person.isFollowing && styles.followButtonFollowing]}
+                >
+                  <Text style={[styles.profileActionButtonText, person.isFollowing && styles.followButtonFollowingText]}>
+                    {busy ? 'Please wait…' : person.isFollowing ? 'Following' : 'Follow'}
+                  </Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={startMessage} style={[styles.profileActionButton, styles.profileActionPrimary]}>
+                  <Text style={[styles.profileActionButtonText, styles.profileActionPrimaryText]}>Message</Text>
+                </Pressable>
               </View>
             </View>
-            <View style={styles.publicProfileIdentity}>
-              <Text style={styles.publicProfileName}>{person.profile?.displayName || person.username}</Text>
-              {person.profile?.course || person.profile?.academicYear ? (
-                <Text style={styles.publicProfileHandle}>
-                  {[person.profile.course, person.profile.academicYear].filter(Boolean).join(' · ')}
-                </Text>
-              ) : null}
-              {person.profile?.bio ? <Text style={styles.publicProfileBio}>{person.profile.bio}</Text> : null}
-              {person.profile?.instagramHandle || person.profile?.tiktokHandle ? (
-                <View style={styles.socialLinks}>
-                  {person.profile.instagramHandle ? (
-                    <Pressable
-                      accessibilityRole="link"
-                      onPress={() => openSocialProfile('instagram', person.profile!.instagramHandle!)}
-                      style={styles.socialLinkButton}
-                    >
-                      <Text style={styles.socialLinkText}>Instagram · @{person.profile.instagramHandle.replace(/^@/, '')}</Text>
-                    </Pressable>
-                  ) : null}
-                  {person.profile.tiktokHandle ? (
-                    <Pressable
-                      accessibilityRole="link"
-                      onPress={() => openSocialProfile('tiktok', person.profile!.tiktokHandle!)}
-                      style={styles.socialLinkButton}
-                    >
-                      <Text style={styles.socialLinkText}>TikTok · @{person.profile.tiktokHandle.replace(/^@/, '')}</Text>
-                    </Pressable>
-                  ) : null}
+            <View style={styles.publicProfileGalleryCard}>
+              <View style={styles.publicProfileGalleryHeader}>
+                <View>
+                  <Text style={styles.publicProfileGalleryTitle}>Moments</Text>
+                  <Text style={styles.publicProfileGallerySubtitle}>Campus life, shared here</Text>
                 </View>
-              ) : null}
-            </View>
-            {person.isFriend ? (
-              <View style={styles.friendBadge}><Text style={styles.friendBadgeText}>✦ Friends</Text></View>
-            ) : person.isFollowedBy ? (
-              <Text style={styles.followsYouLabel}>Follows you</Text>
-            ) : null}
-            <View style={styles.publicProfileActions}>
-              <Pressable
-                accessibilityRole="button"
-                disabled={busy}
-                onPress={() => void toggleFollow()}
-                style={[styles.profileActionButton, person.isFollowing && styles.followButtonFollowing]}
-              >
-                <Text style={[styles.profileActionButtonText, person.isFollowing && styles.followButtonFollowingText]}>
-                  {busy ? 'Please wait…' : person.isFollowing ? 'Following' : 'Follow'}
-                </Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" onPress={startMessage} style={[styles.profileActionButton, styles.profileActionPrimary]}>
-                <Text style={[styles.profileActionButtonText, styles.profileActionPrimaryText]}>Message</Text>
-              </Pressable>
+                <AppIcon name="image-multiple-outline" size={22} color={colors.deep} />
+              </View>
+              <View style={styles.publicProfileGalleryEmpty}>
+                <View style={styles.publicProfileGalleryIcon}>
+                  <AppIcon name="image-multiple-outline" size={26} color={colors.deep} />
+                </View>
+                <Text style={styles.publicProfileGalleryEmptyTitle}>A space for campus moments</Text>
+                <Text style={styles.publicProfileGalleryEmptyText}>Everyday snapshots and memories belong here.</Text>
+              </View>
             </View>
           </ScrollView>
         ) : null}
@@ -1928,7 +1950,7 @@ function MessagesScreen({
         }}
       >
         <SafeAreaView style={styles.modalScreen}>
-          <View style={styles.modalHeader}>
+          <View style={styles.threadModalHeader}>
             <View style={styles.threadHeading}>
               <Avatar
                 name={thread ? displayPerson(thread.person) : 'E'}
@@ -3650,7 +3672,9 @@ function createStyles() {
   newConversationIcon: { color: colors.white, fontSize: 24, fontWeight: '500', lineHeight: 28 },
   newConversationLabel: { color: colors.white, fontSize: 13, fontWeight: '800' },
   modalScreen: { flex: 1, backgroundColor: colors.background },
-  modalHeader: { minHeight: 76, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, backgroundColor: '#1E293B', borderBottomWidth: 1, borderBottomColor: '#334155', shadowColor: '#0F172A', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
+  modalHeader: { minHeight: 76, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.border },
+  threadModalHeader: { minHeight: 76, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, backgroundColor: '#1E293B', borderBottomWidth: 1, borderBottomColor: '#334155', shadowColor: '#0F172A', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
+  publicProfileHeader: { backgroundColor: '#1E293B', borderBottomColor: '#334155', shadowColor: '#0F172A', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
   threadHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   threadHeaderButton: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
   threadHeaderButtonActive: { opacity: 0.72 },
@@ -3660,6 +3684,8 @@ function createStyles() {
   threadSearchCount: { color: '#CBD5E1', fontSize: 11, fontWeight: '700' },
   threadSearchClear: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#475569' },
   modalTitle: { color: colors.text, fontSize: 19, fontWeight: '900' },
+  publicProfileHeaderTitle: { color: colors.white },
+  publicProfileHeaderSubtitle: { color: '#CBD5E1' },
   threadHeaderTitle: { color: colors.white },
   modalSubtitle: { color: colors.secondary, fontSize: 12, marginTop: 4 },
   threadPresence: { flexDirection: 'row', alignItems: 'center', gap: 5 },
@@ -3838,18 +3864,29 @@ function createStyles() {
   storyViewerText: { color: colors.white, fontSize: 27, lineHeight: 36, fontWeight: '800', textAlign: 'left', paddingVertical: 8 },
   storyViewerFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 18 },
   storyViewProfileText: { color: '#7DD3FC', fontSize: 12, fontWeight: '800' },
-  publicProfileContent: { flexGrow: 1, alignItems: 'stretch', paddingHorizontal: 24, paddingTop: 24, paddingBottom: 36, backgroundColor: colors.white },
+  publicProfileContent: { flexGrow: 1, alignItems: 'stretch', gap: 14, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 36, backgroundColor: colors.background },
+  publicProfileCard: { padding: 18, borderRadius: 22, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, shadowColor: '#102A43', shadowOpacity: 0.06, shadowRadius: 14, shadowOffset: { width: 0, height: 5 }, elevation: 2 },
   publicProfileSummary: { minHeight: 112, flexDirection: 'row', alignItems: 'center' },
   publicProfileAvatar: { width: 112, justifyContent: 'center' },
+  publicProfileAvatarRing: { width: 102, height: 102, borderRadius: 51, borderWidth: 3, borderColor: '#E1306C', padding: 3, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },
   publicProfileStats: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
   publicProfileStat: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 8 },
+  publicProfileStatDivider: { width: 1, height: 36, backgroundColor: colors.border },
   publicProfileStatValue: { color: colors.text, fontSize: 19, fontWeight: '800' },
   publicProfileStatLabel: { color: colors.secondary, fontSize: 11, marginTop: 3 },
-  publicProfileIdentity: { alignItems: 'flex-start', marginTop: 18 },
+  publicProfileIdentity: { alignItems: 'flex-start', marginTop: 14 },
   publicProfileName: { color: colors.text, fontSize: 16, fontWeight: '900' },
   publicProfileHandle: { color: colors.secondary, fontSize: 12, marginTop: 4 },
   publicProfileBio: { color: colors.text, fontSize: 14, lineHeight: 21, marginTop: 7, maxWidth: '100%' },
   publicProfileActions: { width: '100%', flexDirection: 'row', gap: 8, marginTop: 18 },
+  publicProfileGalleryCard: { padding: 18, borderRadius: 22, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, shadowColor: '#102A43', shadowOpacity: 0.04, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 1 },
+  publicProfileGalleryHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  publicProfileGalleryTitle: { color: colors.text, fontSize: 16, fontWeight: '900' },
+  publicProfileGallerySubtitle: { color: colors.secondary, fontSize: 11, marginTop: 4 },
+  publicProfileGalleryEmpty: { minHeight: 170, alignItems: 'center', justifyContent: 'center', marginTop: 14, padding: 18, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
+  publicProfileGalleryIcon: { width: 54, height: 54, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 12, backgroundColor: colors.pale },
+  publicProfileGalleryEmptyTitle: { color: colors.text, fontSize: 14, fontWeight: '800', textAlign: 'center' },
+  publicProfileGalleryEmptyText: { maxWidth: 250, color: colors.secondary, fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 5 },
   friendBadge: { alignSelf: 'flex-start', backgroundColor: '#E0F2FE', borderRadius: 14, paddingHorizontal: 13, paddingVertical: 7, marginTop: 16 },
   friendBadgeText: { color: colors.deep, fontSize: 12, fontWeight: '900' },
   followsYouLabel: { color: colors.secondary, fontSize: 12, fontWeight: '700', marginTop: 14 },
