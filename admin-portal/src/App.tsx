@@ -9,14 +9,69 @@ type EventItem = { id: string; title: string; description: string; venue?: strin
 type EventCategory = { id: string; name: string; _count: { events: number } };
 type Member = { id: string; username: string; email: string; status: string; createdAt: string; profile?: { displayName: string; course?: string }; roles: { role: string }[] };
 
-const sections: { key: Section; label: string; icon: string }[] = [
-  { key: 'overview', label: 'Overview', icon: '⌂' },
-  { key: 'announcements', label: 'Announcements', icon: '▤' },
-  { key: 'events', label: 'Events', icon: '◷' },
-  { key: 'members', label: 'Members', icon: '♙' },
-  { key: 'moderation', label: 'Moderation', icon: '⚑' },
-  { key: 'notifications', label: 'Notifications', icon: '♢' },
+type AdminIconName = 'overview' | 'announcements' | 'events' | 'members' | 'moderation' | 'notifications' | 'pending' | 'reports' | 'signout';
+
+const sections: { key: Section; label: string; icon: AdminIconName }[] = [
+  { key: 'overview', label: 'Overview', icon: 'overview' },
+  { key: 'announcements', label: 'Announcements', icon: 'announcements' },
+  { key: 'events', label: 'Events', icon: 'events' },
+  { key: 'members', label: 'Members', icon: 'members' },
+  { key: 'moderation', label: 'Moderation', icon: 'moderation' },
+  { key: 'notifications', label: 'Notifications', icon: 'notifications' },
 ];
+
+function AdminSvgIcon({ name }: { name: AdminIconName }) {
+  const strokeProps = {
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.8,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+  };
+
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+      {name === 'overview' ? (
+        <path {...strokeProps} d="m3.5 10 8.5-6.5 8.5 6.5V20a1 1 0 0 1-1 1h-5.5v-6h-4v6H4.5a1 1 0 0 1-1-1v-10Z" />
+      ) : name === 'announcements' ? (
+        <>
+          <path {...strokeProps} d="M6 3.5h8l4 4V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" />
+          <path {...strokeProps} d="M14 3.5v4h4M8 12h8M8 16h8" />
+        </>
+      ) : name === 'events' ? (
+        <>
+          <rect {...strokeProps} x="3.5" y="5" width="17" height="16" rx="2" />
+          <path {...strokeProps} d="M7.5 3v4M16.5 3v4M3.5 9.5h17M8 13h2M14 13h2M8 16.5h2M14 16.5h2" />
+        </>
+      ) : name === 'members' ? (
+        <>
+          <circle {...strokeProps} cx="9" cy="8" r="3" />
+          <circle {...strokeProps} cx="17.25" cy="9" r="2.25" />
+          <path {...strokeProps} d="M3 20a6 6 0 0 1 12 0M15.5 14.5a5 5 0 0 1 5.5 5.5" />
+        </>
+      ) : name === 'moderation' || name === 'reports' ? (
+        <>
+          <path {...strokeProps} d="M5 21V4m0 1h13l-2.5 4L18 13H5" />
+          {name === 'reports' ? <path {...strokeProps} d="M12 7v3m0 3h.01" /> : null}
+        </>
+      ) : name === 'notifications' ? (
+        <>
+          <path {...strokeProps} d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" />
+        </>
+      ) : name === 'pending' ? (
+        <>
+          <circle {...strokeProps} cx="12" cy="12" r="9" />
+          <path {...strokeProps} d="M12 7v5l3 2" />
+        </>
+      ) : (
+        <>
+          <path {...strokeProps} d="M10 17l5-5-5-5M15 12H3" />
+          <path {...strokeProps} d="M13 4h6a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6" />
+        </>
+      )}
+    </svg>
+  );
+}
 
 function App() {
   const [token, setToken] = useState('');
@@ -208,13 +263,15 @@ function App() {
         <nav>
           {sections.map(item => (
             <button key={item.key} className={`nav-item ${section === item.key ? 'selected' : ''}`} onClick={() => setSection(item.key)}>
-              <span className="nav-icon">{item.icon}</span>{item.label}
+              <span className="nav-icon"><AdminSvgIcon name={item.icon} /></span>{item.label}
             </button>
           ))}
         </nav>
         <div className="sidebar-bottom">
           <div className="admin-chip"><span className="online-dot" /><span><b>Administrator</b><small>Protected workspace</small></span></div>
-          <button className="nav-item signout" onClick={() => { setToken(''); setRoles([]); setDashboard(null); }}>↪ <span>Sign out</span></button>
+          <button className="nav-item signout" onClick={() => { setToken(''); setRoles([]); setDashboard(null); }}>
+            <span className="nav-icon"><AdminSvgIcon name="signout" /></span><span>Sign out</span>
+          </button>
         </div>
       </aside>
 
@@ -370,15 +427,15 @@ function App() {
 }
 
 function Overview({ data }: { data: Record<string, number> | null }) {
-  const cards = [
-    ['Members', data?.members, '♙'],
-    ['Pending verification', data?.pendingMemberships, '◷'],
-    ['Published announcements', data?.publishedAnnouncements, '▤'],
-    ['Upcoming events', data?.upcomingEvents, '✦'],
-    ['Open reports', data?.openReports, '⚑'],
+  const cards: { label: string; value: number | undefined; icon: AdminIconName }[] = [
+    { label: 'Members', value: data?.members, icon: 'members' },
+    { label: 'Pending verification', value: data?.pendingMemberships, icon: 'pending' },
+    { label: 'Published announcements', value: data?.publishedAnnouncements, icon: 'announcements' },
+    { label: 'Upcoming events', value: data?.upcomingEvents, icon: 'events' },
+    { label: 'Open reports', value: data?.openReports, icon: 'reports' },
   ];
   return <><div className="page-intro"><div><h2>Good to see you</h2><p>Here’s the current EKUSA community snapshot.</p></div><span className="live-pill"><span className="online-dot" /> LIVE</span></div>
-    <div className="stats-grid">{cards.map(([label, value, icon]) => <article className="stat-card" key={String(label)}><div className="stat-top"><span>{label}</span><b>{icon}</b></div><strong>{value ?? '—'}</strong><small>Live from EKUSA API</small></article>)}</div>
+    <div className="stats-grid">{cards.map(({ label, value, icon }) => <article className="stat-card" key={label}><div className="stat-top"><span>{label}</span><b><AdminSvgIcon name={icon} /></b></div><strong>{value ?? '—'}</strong><small>Live from EKUSA API</small></article>)}</div>
     <div className="welcome-panel"><div><span className="eyebrow">EKUSA ADMINISTRATION</span><h2>Growing Into Greatness as a Team.</h2><p>Use the sidebar to publish updates, manage events, verify members and review reports.</p></div><img className="welcome-logo" src="/ekusa-logo.png" alt="EKUSA — Growing Into Greatness as a Team" /></div>
   </>;
 }

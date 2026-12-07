@@ -106,6 +106,22 @@ describe('ImageStorageService', () => {
     }));
   });
 
+  it('deletes only validated social image keys from the media bucket', async () => {
+    await service.deleteSocialImage('/api/v1/media/social/00000000-0000-0000-0000-000000000000.png');
+
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      input: {
+        Bucket: 'test-social-bucket',
+        Key: 'social/00000000-0000-0000-0000-000000000000.png',
+      },
+    }));
+  });
+
+  it('rejects invalid URLs when deleting social images', async () => {
+    await expect(service.deleteSocialImage('/api/v1/media/avatars/invalid.png')).rejects.toBeInstanceOf(BadRequestException);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('rejects social storage configured with the essential bucket', async () => {
     const mediaBucket = process.env.S3_BUCKET_NAME_MEDIA;
     process.env.S3_BUCKET_NAME_MEDIA = process.env.S3_BUCKET_NAME;

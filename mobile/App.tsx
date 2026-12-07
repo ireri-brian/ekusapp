@@ -41,7 +41,7 @@ import { registerOfflineBackgroundSync, syncOfflineData } from './src/offline/sy
 const EKUSA_LOGO = Platform.OS === 'web'
   ? require('./assets/ekusa-logo.svg')
   : require('./assets/ekusa-logo.png');
-const CHAT_THEME_ICON = require('./assets/chat-theme-icon.png');
+const EKUSA_LOADING = Platform.OS === 'web' ? require('./assets/loading.svg') : null;
 const IconFontContext = createContext(false);
 const SettingsNavigationContext = createContext<() => void>(() => {});
 const MessagingSocketContext = createContext<{
@@ -63,7 +63,6 @@ function openSocialProfile(platform: 'instagram' | 'tiktok', handle: string) {
 
 const iconFallbacks: Record<string, string> = {
   'home-variant-outline': '⌂',
-  'message-text-outline': '✉',
   'calendar-month-outline': '▦',
   'account-circle-outline': '♙',
   'account-group-outline': '♧',
@@ -109,6 +108,60 @@ function AppIcon({
   );
 }
 
+function PaperclipIcon({ size, color }: { size: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"
+        stroke={color}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+function ChatAppearanceIcon() {
+  return (
+    <View style={styles.threadThemeIcon} accessibilityElementsHidden importantForAccessibility="no">
+      <Svg width={34} height={34} viewBox="0 0 48 48">
+        <Rect x={1.5} y={1.5} width={45} height={45} rx={4.5} fill="#F7F7F7" stroke="#111111" strokeWidth={1.5} />
+        <Path d="M2.5 9.2V5.8a3.3 3.3 0 0 1 3.3-3.3h36.4a3.3 3.3 0 0 1 3.3 3.3v3.4Z" fill="#75C5E8" stroke="#111111" strokeWidth={1.5} />
+        <Path d="M2.5 9.2h43" stroke="#111111" strokeWidth={1.5} />
+        <Path d="M5.5 5.8h4.2" stroke="#111111" strokeWidth={1.4} strokeLinecap="round" />
+        <Circle cx={32} cy={5.8} r={1.3} fill="#24B86A" stroke="#111111" strokeWidth={0.7} />
+        <Circle cx={37.5} cy={5.8} r={1.3} fill="#F5C329" stroke="#111111" strokeWidth={0.7} />
+        <Circle cx={43} cy={5.8} r={1.3} fill="#F45A45" stroke="#111111" strokeWidth={0.7} />
+        <Path
+          d="M23.8 13.1c.4 1.5 1 2.1 2.5 2.5-1.5.4-2.1 1-2.5 2.5-.4-1.5-1-2.1-2.5-2.5 1.5-.4 2.1-1 2.5-2.5Z"
+          fill="#F5C329"
+          stroke="#111111"
+          strokeWidth={0.8}
+          strokeLinejoin="round"
+        />
+        <Path
+          d="m18.7 20.4 2-4.5c.9-2 3.8-2 4.7 0l1.5 3.5 3.7 1.2c2.1.7 2.3 3.6.3 4.6l-3 1.5 2.6 3.4c1.4 1.8-.2 4.4-2.4 3.8l-4.3-1.3-3.2 1.8c-2 1.1-4.3-.5-4-2.7l.5-3.7-2.9-2.6c-1.7-1.6-.8-4.4 1.5-4.7Z"
+          fill="#F6C522"
+          stroke="#111111"
+          strokeWidth={1.2}
+          strokeLinejoin="round"
+        />
+        <Path
+          d="m19.2 31.7 13-14.2c1.1-1.2 3.8-3.4 4.9-2.3 1.1 1.1-1.1 3.8-2.3 4.9L20.7 33Z"
+          fill="#F2553F"
+          stroke="#111111"
+          strokeWidth={1.2}
+          strokeLinejoin="round"
+        />
+        <Path d="m19.2 31.7 3.1 2.9-2.6 2.7c-.9.9-2.4 1.3-4 1.4.1-1.6.5-3.1 1.4-4Z" fill="#4B4B4B" stroke="#111111" strokeWidth={1.2} strokeLinejoin="round" />
+        <Path d="m21.4 29.3 3.1 2.9-2.2 2.4-3.1-2.9Z" fill="#E8E8E8" stroke="#111111" strokeWidth={1} strokeLinejoin="round" />
+        <Path d="M9.3 29.4c.4 1.6 1 2.2 2.6 2.6-1.6.4-2.2 1-2.6 2.6-.4-1.6-1-2.2-2.6-2.6 1.6-.4 2.2-1 2.6-2.6ZM38.6 29.4c.4 1.6 1 2.2 2.6 2.6-1.6.4-2.2 1-2.6 2.6-.4-1.6-1-2.2-2.6-2.6 1.6-.4 2.2-1 2.6-2.6Z" fill="#F5C329" stroke="#111111" strokeWidth={0.9} strokeLinejoin="round" />
+      </Svg>
+    </View>
+  );
+}
+
 const lightColors = {
   primary: '#38BDF8',
   deep: '#0284C7',
@@ -141,7 +194,7 @@ let colors = lightColors;
 
 type Tab = 'Home' | 'Messages' | 'Events' | 'Profile' | 'Connect' | 'Settings';
 
-const tabs: Tab[] = ['Home', 'Messages', 'Events', 'Profile', 'Connect'];
+const tabs: Tab[] = ['Home', 'Messages', 'Events', 'Connect', 'Profile'];
 
 function TabSvgIcon({ name, color, size }: { name: Tab; color: string; size: number }) {
   const lineProps = {
@@ -181,6 +234,54 @@ function TabSvgIcon({ name, color, size }: { name: Tab; color: string; size: num
           <Circle {...lineProps} cx={12} cy={12} r={3} />
           <Path {...lineProps} d="m19.4 15 .1.1 1.1.9-1.6 2.8-1.4-.6a7.8 7.8 0 0 1-1.5.9l-.2 1.5h-3.2l-.2-1.5a7.8 7.8 0 0 1-1.5-.9l-1.4.6L8 16l1.1-.9A7 7 0 0 1 9 13.5l-1.2-.8 1.6-2.8 1.4.6a7.8 7.8 0 0 1 1.5-.9l.2-1.5h3.2l.2 1.5a7.8 7.8 0 0 1 1.5.9l1.4-.6 1.6 2.8-1.1.8a7 7 0 0 1-.5 1.5Z" />
         </>
+      )}
+    </Svg>
+  );
+}
+
+type SocialUiIconName = 'forum' | 'message' | 'events' | 'discover' | 'new-chat' | 'add' | 'clock' | 'star';
+
+function SocialUiIcon({ name, color, size }: { name: SocialUiIconName; color: string; size: number }) {
+  const lineProps = {
+    stroke: color,
+    strokeWidth: 1.8,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+  };
+
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      {name === 'forum' ? (
+        <>
+          <Path {...lineProps} d="M5 4.5h14A2.5 2.5 0 0 1 21.5 7v8a2.5 2.5 0 0 1-2.5 2.5h-8l-5.5 3.5v-3.5H5A2.5 2.5 0 0 1 2.5 15V7A2.5 2.5 0 0 1 5 4.5Z" />
+          <Path {...lineProps} d="M7.5 9h9M7.5 13h6" />
+        </>
+      ) : name === 'message' ? (
+        <>
+          <Path {...lineProps} d="M5 4.5h14A2.5 2.5 0 0 1 21.5 7v8a2.5 2.5 0 0 1-2.5 2.5h-8l-5.5 3.5v-3.5H5A2.5 2.5 0 0 1 2.5 15V7A2.5 2.5 0 0 1 5 4.5Z" />
+          <Path {...lineProps} d="M7.5 9.5h9M7.5 13.5h6" />
+        </>
+      ) : name === 'events' ? (
+        <>
+          <Rect {...lineProps} x={3.5} y={5} width={17} height={16} rx={2} />
+          <Path {...lineProps} d="M7.5 3v4M16.5 3v4M3.5 9.5h17M8 13h2M14 13h2M8 16.5h2M14 16.5h2" />
+        </>
+      ) : name === 'discover' ? (
+        <Path {...lineProps} d="m12 2.5 2.2 6.3 6.3 2.2-6.3 2.2-2.2 6.3-2.2-6.3-6.3-2.2 6.3-2.2L12 2.5Z" />
+      ) : name === 'new-chat' ? (
+        <>
+          <Path {...lineProps} d="M5 4.5h14A2.5 2.5 0 0 1 21.5 7v8a2.5 2.5 0 0 1-2.5 2.5h-8l-5.5 3.5v-3.5H5A2.5 2.5 0 0 1 2.5 15V7A2.5 2.5 0 0 1 5 4.5Z" />
+          <Path {...lineProps} d="M12 8.5v6M9 11.5h6" />
+        </>
+      ) : name === 'clock' ? (
+        <>
+          <Circle {...lineProps} cx={12} cy={12} r={9} />
+          <Path {...lineProps} d="M12 7v5l3 2" />
+        </>
+      ) : name === 'star' ? (
+        <Path {...lineProps} d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z" />
+      ) : (
+        <Path {...lineProps} d="M12 5v14M5 12h14" />
       )}
     </Svg>
   );
@@ -582,9 +683,30 @@ function Avatar({
   );
 }
 
+function AppLoadingScreen({ message }: { message: string }) {
+  return (
+    <View style={styles.statusScreen}>
+      {EKUSA_LOADING ? (
+        <Image
+          source={EKUSA_LOADING}
+          style={styles.loadingArtwork}
+          resizeMode="contain"
+          accessibilityLabel="EKUSA App loading"
+        />
+      ) : (
+        <>
+          <ActivityIndicator color={colors.deep} size="large" />
+          <Text style={styles.statusCopy}>{message}</Text>
+        </>
+      )}
+    </View>
+  );
+}
+
 function ScreenHeader({
   title,
   subtitle,
+  avatarUri,
   notification = false,
   unreadCount = 0,
   onMessagesPress,
@@ -592,6 +714,7 @@ function ScreenHeader({
 }: {
   title: string;
   subtitle?: string;
+  avatarUri?: string | null;
   notification?: boolean;
   unreadCount?: number;
   onMessagesPress?: () => void;
@@ -617,14 +740,14 @@ function ScreenHeader({
                 onPress={onMessagesPress}
                 style={styles.iconButton}
               >
-                <AppIcon name="message-text-outline" size={21} color={colors.text} />
+                <SocialUiIcon name="message" size={21} color={colors.text} />
                 {unreadCount > 0 ? (
                   <View style={styles.notificationBadge}>
                     <Text style={styles.notificationBadgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
                   </View>
                 ) : null}
               </Pressable>
-              <Avatar size={42} name={title} />
+              <Avatar size={42} name={title} uri={avatarUri} />
             </>
           ) : null}
           {showSettingsButton ? (
@@ -655,10 +778,12 @@ function SectionHeader({ title, action }: { title: string; action?: string }) {
 function HomeScreen({
   setTab,
   displayName,
+  avatarUrl,
   unreadCount,
 }: {
   setTab: (tab: Tab) => void;
   displayName: string;
+  avatarUrl: string | null;
   unreadCount: number;
 }) {
   const [home, setHome] = useState<any>(null);
@@ -670,11 +795,19 @@ function HomeScreen({
       .catch(issue => setLoadError(issue instanceof Error ? issue.message : 'Unable to load the home feed.'));
   }, []);
 
+  const quickActions: { icon: SocialUiIconName; label: string; tab: Tab }[] = [
+    { icon: 'forum', label: 'Forum', tab: 'Messages' },
+    { icon: 'events', label: 'Events', tab: 'Events' },
+    { icon: 'discover', label: 'Discover', tab: 'Connect' },
+    { icon: 'new-chat', label: 'New chat', tab: 'Messages' },
+  ];
+
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
       <ScreenHeader
         title={displayName}
         subtitle={`Welcome, ${displayName}`}
+        avatarUri={avatarUrl}
         notification
         unreadCount={unreadCount}
         onMessagesPress={() => setTab('Messages')}
@@ -724,14 +857,9 @@ function HomeScreen({
 
       <SectionHeader title="Quick actions" />
       <View style={styles.quickGrid}>
-        {[
-          ['◫', 'Forum', 'Messages'],
-          ['◷', 'Events', 'Events'],
-          ['✦', 'Discover', 'Connect'],
-          ['＋', 'New chat', 'Messages'],
-        ].map(([icon, label, tab]) => (
-          <Pressable key={label} style={({ pressed }) => [styles.quickAction, pressed && styles.quickActionPressed]} onPress={() => setTab(tab as Tab)}>
-            <View style={styles.quickIcon}><Text style={{ color: colors.white, fontSize: 20 }}>{icon}</Text></View>
+        {quickActions.map(({ icon, label, tab }) => (
+        <Pressable key={label} style={({ pressed }) => [styles.quickAction, pressed && styles.quickActionPressed]} onPress={() => setTab(tab)}>
+          <View style={styles.quickIcon}><SocialUiIcon name={icon} size={22} color={colors.white} /></View>
             <Text style={styles.quickLabel}>{label}</Text>
           </Pressable>
         ))}
@@ -774,10 +902,12 @@ type SocialUser = {
 
 type SocialStatus = {
   id: string;
-  text: string;
+  text: string | null;
+  imageUrl?: string | null;
   createdAt: string;
   expiresAt: string;
   viewedByMe: boolean;
+  viewerCount?: number;
   author: {
     id: string;
     username: string;
@@ -785,7 +915,229 @@ type SocialStatus = {
   };
 };
 
+type SocialPostComment = {
+  id: string;
+  text: string;
+  createdAt: string;
+  author: {
+    id: string;
+    username: string;
+    profile: { displayName: string; avatarUrl: string | null } | null;
+  };
+};
+
+type SocialPost = {
+  id: string;
+  caption: string | null;
+  createdAt: string;
+  author: {
+    id: string;
+    username: string;
+    profile: { displayName: string; avatarUrl: string | null } | null;
+  };
+  images: { id: string; imageUrl: string; position: number }[];
+  comments: SocialPostComment[];
+  likedByMe: boolean;
+  likeCount: number;
+  commentCount: number;
+  viewerCount: number;
+};
+
 type SocialSummary = { followerCount: number; followingCount: number };
+
+async function appendImageAsset(
+  formData: FormData,
+  fieldName: string,
+  asset: ImagePicker.ImagePickerAsset,
+  fallbackName: string,
+) {
+  if (Platform.OS === 'web') {
+    let imageBlob: Blob;
+    if (asset.file) {
+      imageBlob = asset.file;
+    } else {
+      const response = await fetch(asset.uri);
+      if (!response.ok) throw new Error('Unable to read the selected image.');
+      imageBlob = await response.blob();
+    }
+    formData.append(fieldName, imageBlob, asset.file?.name || fallbackName);
+    return;
+  }
+  const nativeFormData = formData as FormData & {
+    append(name: string, value: { uri: string; name: string; type: string }): void;
+  };
+  nativeFormData.append(fieldName, {
+    uri: asset.uri,
+    name: asset.fileName || fallbackName,
+    type: asset.mimeType || 'image/jpeg',
+  });
+}
+
+function SocialPostGrid({
+  posts,
+  onSelect,
+  emptyText = 'Your photo posts will appear here.',
+}: {
+  posts: SocialPost[];
+  onSelect: (postId: string) => void;
+  emptyText?: string;
+}) {
+  if (!posts.length) {
+    return <Text style={styles.profileSectionMeta}>{emptyText}</Text>;
+  }
+  return (
+    <View style={styles.socialPostGrid}>
+      {posts.map(post => {
+        const imageUri = resolveApiAssetUrl(post.images[0]?.imageUrl);
+        return (
+          <Pressable key={post.id} accessibilityRole="button" accessibilityLabel="Open photo post" onPress={() => onSelect(post.id)} style={styles.socialPostGridTile}>
+            {imageUri ? <Image source={{ uri: imageUri }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
+            {post.images.length > 1 ? (
+              <View style={styles.socialPostMultiImageBadge}>
+                <AppIcon name="image-multiple-outline" size={16} color={colors.white} />
+              </View>
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function SocialPostViewerModal({
+  postId,
+  onClose,
+}: {
+  postId: string | null;
+  onClose: () => void;
+}) {
+  const [post, setPost] = useState<SocialPost | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [imageIndex, setImageIndex] = useState(0);
+
+  async function loadPost(id: string) {
+    const result = await api.request<SocialPost>(`/social/posts/${id}`);
+    setPost(result);
+    setImageIndex(0);
+    const viewed = await api.request<{ viewerCount: number }>(`/social/posts/${id}/view`, { method: 'POST' });
+    setPost(current => current?.id === id ? { ...current, viewerCount: viewed.viewerCount } : current);
+  }
+
+  useEffect(() => {
+    let active = true;
+    if (!postId) {
+      setPost(null);
+      return () => { active = false; };
+    }
+    setLoading(true);
+    setError('');
+    void api.request<SocialPost>(`/social/posts/${postId}`).then(async result => {
+      if (!active) return;
+      setPost(result);
+      setImageIndex(0);
+      const viewed = await api.request<{ viewerCount: number }>(`/social/posts/${postId}/view`, { method: 'POST' });
+      if (active) setPost(current => current?.id === postId ? { ...current, viewerCount: viewed.viewerCount } : current);
+    }).catch(issue => {
+      if (active) setError(issue instanceof Error ? issue.message : 'Unable to load this post.');
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [postId]);
+
+  async function toggleLike() {
+    if (!post || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const updated = await api.request<SocialPost>(`/social/posts/${post.id}/like`, {
+        method: post.likedByMe ? 'DELETE' : 'POST',
+      });
+      setPost(updated);
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Unable to update your like.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitComment() {
+    if (!post || !comment.trim() || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api.request(`/social/posts/${post.id}/comments`, {
+        method: 'POST',
+        body: JSON.stringify({ text: comment.trim() }),
+      });
+      setComment('');
+      await loadPost(post.id);
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Unable to add your comment.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const image = post?.images[imageIndex];
+  const imageUri = resolveApiAssetUrl(image?.imageUrl);
+  const authorName = post?.author.profile?.displayName || post?.author.username || '';
+
+  return (
+    <Modal visible={Boolean(postId)} animationType="slide" onRequestClose={onClose}>
+      <SafeAreaView style={styles.modalScreen}>
+        <View style={styles.modalHeader}>
+          <View>
+            <Text style={styles.modalTitle}>Photo post</Text>
+            {post ? <Text style={styles.modalSubtitle}>@{post.author.username}</Text> : null}
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close post" onPress={onClose} style={styles.modalClose}><Text style={styles.modalCloseText}>×</Text></Pressable>
+        </View>
+        {loading ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
+        {post ? (
+          <ScrollView contentContainerStyle={styles.postViewerContent}>
+            <View style={styles.postViewerImageFrame}>
+              {imageUri ? <Image source={{ uri: imageUri }} style={styles.postViewerImage} resizeMode="cover" /> : null}
+              {post.images.length > 1 ? (
+                <View style={styles.postViewerCarouselControls}>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Previous image" disabled={imageIndex === 0} onPress={() => setImageIndex(current => current - 1)} style={styles.postViewerCarouselButton}><Text style={styles.postViewerCarouselText}>‹</Text></Pressable>
+                  <Text style={styles.postViewerImageCount}>{imageIndex + 1}/{post.images.length}</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Next image" disabled={imageIndex >= post.images.length - 1} onPress={() => setImageIndex(current => current + 1)} style={styles.postViewerCarouselButton}><Text style={styles.postViewerCarouselText}>›</Text></Pressable>
+                </View>
+              ) : null}
+            </View>
+            <View style={styles.postViewerActions}>
+              <Pressable accessibilityRole="button" onPress={() => void toggleLike()} style={styles.postViewerAction}>
+                <Text style={[styles.postViewerLikeIcon, post.likedByMe && styles.postViewerLiked]}>♥</Text>
+                <Text style={styles.postViewerActionText}>{post.likeCount} likes</Text>
+              </Pressable>
+              <Text style={styles.postViewerActionText}>◉ {post.viewerCount} views</Text>
+              <Text style={styles.postViewerActionText}>▢ {post.commentCount} comments</Text>
+            </View>
+            {post.caption ? <Text style={styles.postViewerCaption}><Text style={styles.postViewerCaptionName}>{authorName} </Text>{post.caption}</Text> : null}
+            <View style={styles.postViewerComments}>
+              {post.comments.map(item => (
+                <Text key={item.id} style={styles.postViewerComment}>
+                  <Text style={styles.postViewerCaptionName}>{item.author.profile?.displayName || item.author.username} </Text>{item.text}
+                </Text>
+              ))}
+            </View>
+            <View style={styles.postCommentComposer}>
+              <TextInput value={comment} onChangeText={setComment} placeholder="Add a comment…" placeholderTextColor={colors.muted} maxLength={1000} style={styles.postCommentInput} />
+              <Pressable accessibilityRole="button" disabled={!comment.trim() || busy} onPress={() => void submitComment()} style={styles.postCommentButton}>
+                <Text style={styles.postCommentButtonText}>{busy ? '…' : 'Post'}</Text>
+              </Pressable>
+            </View>
+          </ScrollView>
+        ) : null}
+        {error ? <Text accessibilityRole="alert" style={styles.inlineError}>{error}</Text> : null}
+      </SafeAreaView>
+    </Modal>
+  );
+}
 
 function MemberProfileModal({
   userId,
@@ -799,20 +1151,29 @@ function MemberProfileModal({
   onChanged?: () => void;
 }) {
   const [person, setPerson] = useState<SocialUser | null>(null);
+  const [posts, setPosts] = useState<SocialPost[]>([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     if (!userId) {
       setPerson(null);
+      setPosts([]);
       return () => { active = false; };
     }
     setLoading(true);
     setError('');
-    void api.request<SocialUser>(`/social/users/${userId}`).then(result => {
-      if (active) setPerson(result);
+    void Promise.all([
+      api.request<SocialUser>(`/social/users/${userId}`),
+      api.request<SocialPost[]>(`/social/users/${userId}/posts`),
+    ]).then(([result, userPosts]) => {
+      if (active) {
+        setPerson(result);
+        setPosts(userPosts);
+      }
     }).catch(issue => {
       if (active) setError(issue instanceof Error ? issue.message : 'Unable to load this profile.');
     }).finally(() => {
@@ -917,7 +1278,10 @@ function MemberProfileModal({
                   </View>
                 ) : null}
                 {person.isFriend ? (
-                  <View style={styles.friendBadge}><Text style={styles.friendBadgeText}>✦ Friends</Text></View>
+                  <View style={styles.friendBadge}>
+                    <SocialUiIcon name="star" size={13} color={colors.deep} />
+                    <Text style={styles.friendBadgeText}>Friends</Text>
+                  </View>
                 ) : person.isFollowedBy ? (
                   <Text style={styles.followsYouLabel}>Follows you</Text>
                 ) : null}
@@ -941,23 +1305,19 @@ function MemberProfileModal({
             <View style={styles.publicProfileGalleryCard}>
               <View style={styles.publicProfileGalleryHeader}>
                 <View>
-                  <Text style={styles.publicProfileGalleryTitle}>Moments</Text>
-                  <Text style={styles.publicProfileGallerySubtitle}>Campus life, shared here</Text>
+                  <Text style={styles.publicProfileGalleryTitle}>Photo posts</Text>
+                  <Text style={styles.publicProfileGallerySubtitle}>{posts.length} photo posts</Text>
                 </View>
                 <AppIcon name="image-multiple-outline" size={22} color={colors.deep} />
               </View>
-              <View style={styles.publicProfileGalleryEmpty}>
-                <View style={styles.publicProfileGalleryIcon}>
-                  <AppIcon name="image-multiple-outline" size={26} color={colors.deep} />
-                </View>
-                <Text style={styles.publicProfileGalleryEmptyTitle}>A space for campus moments</Text>
-                <Text style={styles.publicProfileGalleryEmptyText}>Everyday snapshots and memories belong here.</Text>
-              </View>
+              {loading ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
+              <SocialPostGrid posts={posts} onSelect={setSelectedPostId} emptyText="No photo posts yet." />
             </View>
           </ScrollView>
         ) : null}
         {error ? <Text accessibilityRole="alert" style={styles.inlineError}>{error}</Text> : null}
       </SafeAreaView>
+      <SocialPostViewerModal postId={selectedPostId} onClose={() => setSelectedPostId(null)} />
     </Modal>
   );
 }
@@ -967,11 +1327,13 @@ function StoryViewerCard({
   onClose,
   onViewProfile,
   showProfileLink,
+  showViewerCount,
 }: {
   story: SocialStatus;
   onClose: () => void;
   onViewProfile: () => void;
   showProfileLink: boolean;
+  showViewerCount: boolean;
 }) {
   const name = story.author.profile?.displayName || story.author.username;
   const timestamp = new Date(story.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -997,11 +1359,16 @@ function StoryViewerCard({
         <View style={styles.storyArtworkAccent} />
         <Text style={styles.storyArtworkEyebrow}>EKUSA · STATUS</Text>
       </View>
-      <ScrollView style={styles.storyViewerMessageScroll} showsVerticalScrollIndicator={false}>
-        <Text style={styles.storyViewerText}>{story.text}</Text>
-      </ScrollView>
+      {story.imageUrl ? (
+        <Image source={{ uri: resolveApiAssetUrl(story.imageUrl) || undefined }} style={styles.storyViewerImage} resizeMode="contain" />
+      ) : null}
+      {story.text ? (
+        <ScrollView style={styles.storyViewerMessageScroll} showsVerticalScrollIndicator={false}>
+          <Text style={styles.storyViewerText}>{story.text}</Text>
+        </ScrollView>
+      ) : null}
       <View style={styles.storyViewerFooter}>
-        <Text style={styles.storyViewerMeta}>TEXT STATUS · 24 HOURS</Text>
+        <Text style={styles.storyViewerMeta}>{showViewerCount ? `${story.viewerCount || 0} views · ` : ''}{story.imageUrl ? 'PHOTO' : 'TEXT'} · 24 HOURS</Text>
         {showProfileLink ? (
           <Pressable accessibilityRole="button" onPress={onViewProfile}>
             <Text style={styles.storyViewProfileText}>View profile ↗</Text>
@@ -1070,7 +1437,11 @@ function MessageDeliveryStatus({ message, color }: { message: ThreadMessage; col
         ? 'Delivered'
         : 'Sent';
   if (message.deliveryState === 'sending') {
-    return <Text accessibilityLabel={label} style={[styles.messageStatus, { color }]}>◷</Text>;
+    return (
+      <View accessibilityRole="text" accessibilityLabel={label} style={styles.messageStatus}>
+        <SocialUiIcon name="clock" size={14} color={color} />
+      </View>
+    );
   }
   const tickColor = isRead ? '#38BDF8' : color;
   return (
@@ -1216,9 +1587,6 @@ function MessagesScreen({
   const [typingUsers, setTypingUsers] = useState<Set<string>>(() => new Set());
   const [socketConnected, setSocketConnected] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [storyError, setStoryError] = useState('');
-  const [activeStories, setActiveStories] = useState<SocialStatus[]>([]);
-  const [viewingStory, setViewingStory] = useState<SocialStatus | null>(null);
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null);
   const [loadingInbox, setLoadingInbox] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -1301,19 +1669,8 @@ function MessagesScreen({
     }
   }
 
-  async function loadStoryRings() {
-    setStoryError('');
-    try {
-      const activeStories = await api.request<SocialStatus[]>('/social/stories');
-      setActiveStories(activeStories);
-    } catch (issue) {
-      setStoryError(issue instanceof Error ? issue.message : 'Unable to load story updates.');
-    }
-  }
-
   useEffect(() => {
     void loadInbox();
-    void loadStoryRings();
   }, []);
 
   const loadInboxRef = useRef(loadInbox);
@@ -1475,20 +1832,6 @@ function MessagesScreen({
       else setLoadError(message);
     } finally {
       setStartingWith('');
-    }
-  }
-
-  async function showStatus(story: SocialStatus) {
-    setViewingStory({ ...story, viewedByMe: true });
-    setActiveStories(current => current.map(item => item.id === story.id ? { ...item, viewedByMe: true } : item));
-    if (story.viewedByMe) return;
-    try {
-      await api.request(`/social/stories/${story.id}/view`, { method: 'POST' });
-    } catch (issue) {
-      const message = issue instanceof Error ? issue.message : 'Unable to save that you viewed this status.';
-      setStoryError(message);
-      setViewingStory(current => current?.id === story.id ? story : current);
-      setActiveStories(current => current.map(item => item.id === story.id ? { ...item, viewedByMe: false } : item));
     }
   }
 
@@ -1693,10 +2036,6 @@ function MessagesScreen({
     return conversation.participants.find(person => person.id !== currentUserId) || conversation.participants[0];
   }
 
-  const storyUserIds = new Set(activeStories.map(story => story.author.id));
-  const unviewedStoryUserIds = new Set(activeStories.filter(story => !story.viewedByMe).map(story => story.author.id));
-  const storyViewedForUser = (userId: string) => storyUserIds.has(userId) && !unviewedStoryUserIds.has(userId);
-
   const visibleConversations = messages.filter(conversation => {
     const person = otherParticipant(conversation);
     const name = person ? `${displayPerson(person)} ${person.username}` : '';
@@ -1778,7 +2117,6 @@ function MessagesScreen({
           <View style={styles.searchBox}><Text style={styles.searchIcon}>⌕</Text><TextInput value={search} onChangeText={setSearch} placeholder="Search conversations" placeholderTextColor={colors.muted} style={styles.searchInput} /></View>
           {loadError ? <Text accessibilityRole="alert" style={styles.inlineError}>{loadError}</Text> : null}
           {socketError ? <Text accessibilityRole="alert" style={styles.inlineError}>Live updates unavailable: {socketError}</Text> : null}
-          {storyError ? <Text accessibilityRole="alert" style={styles.inlineError}>{storyError}</Text> : null}
           <ScrollView contentContainerStyle={[styles.listContent, styles.inboxListContent]}>
             {loadingInbox ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
             {!loadingInbox && visibleConversations.length ? visibleConversations.map(conversation => {
@@ -1790,20 +2128,14 @@ function MessagesScreen({
                 <View key={conversation.id} style={styles.conversationRow}>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={storyUserIds.has(person.id) ? `View ${displayPerson(person)}'s status` : `View ${displayPerson(person)}'s profile`}
-                    onPress={() => {
-                      const story = activeStories.find(item => item.author.id === person.id);
-                      if (story) void showStatus(story);
-                      else setSelectedProfileId(person.id);
-                    }}
+                    accessibilityLabel={`View ${displayPerson(person)}'s profile`}
+                    onPress={() => setSelectedProfileId(person.id)}
                     style={styles.conversationAvatar}
                   >
                     <Avatar
                       name={displayPerson(person)}
                       size={50}
                       uri={person.profile?.avatarUrl}
-                      story={storyUserIds.has(person.id)}
-                      storyViewed={storyViewedForUser(person.id)}
                     />
                     {conversation.unreadCount > 0 ? (
                       <View style={styles.avatarUnreadBadge}>
@@ -1811,11 +2143,14 @@ function MessagesScreen({
                       </View>
                     ) : null}
                   </Pressable>
-                  <View style={styles.conversationSummary}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open chat with ${displayPerson(person)}`}
+                    onPress={() => void openThread(person)}
+                    style={styles.conversationSummary}
+                  >
                     <View style={styles.rowBetween}>
-                      <Pressable accessibilityRole="button" onPress={() => setSelectedProfileId(person.id)}>
-                        <Text style={styles.rowTitle}>{displayPerson(person)}</Text>
-                      </Pressable>
+                      <Text style={styles.rowTitle}>{displayPerson(person)}</Text>
                       <Text style={styles.cardMeta}>{conversation.lastMessage ? new Date(conversation.lastMessage.createdAt).toLocaleDateString() : ''}</Text>
                     </View>
                     <View
@@ -1823,18 +2158,16 @@ function MessagesScreen({
                       accessibilityLabel={isTyping ? 'Typing' : formatPresence(presence)}
                       style={[styles.presenceDot, (presence?.online || isTyping) && styles.presenceDotOnline]}
                     />
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Open chat with ${displayPerson(person)}`} onPress={() => void openThread(person)}>
-                      <Text numberOfLines={1} style={[styles.cardBody, isTyping && styles.typingPresenceText]}>
-                        {isTyping ? 'Typing…' : conversation.lastMessage?.text || 'Start a conversation'}
-                      </Text>
-                    </Pressable>
-                  </View>
+                    <Text numberOfLines={1} style={[styles.cardBody, isTyping && styles.typingPresenceText]}>
+                      {isTyping ? 'Typing…' : conversation.lastMessage?.text || 'Start a conversation'}
+                    </Text>
+                  </Pressable>
                 </View>
               );
             }) : null}
             {!loadingInbox && !visibleConversations.length && !loadError ? (
               <View style={styles.emptyState}>
-                <View style={styles.emptyIcon}><Text style={{ fontSize: 30 }}>◫</Text></View>
+                <View style={styles.emptyIcon}><SocialUiIcon name="forum" size={30} color={colors.deep} /></View>
                 <Text style={styles.emptyTitle}>{search ? 'No matching conversations' : 'No conversations yet'}</Text>
                 <Text style={styles.emptySubtitle}>{search ? 'Try another name or username.' : 'Tap the button below to message a student.'}</Text>
               </View>
@@ -1846,7 +2179,7 @@ function MessagesScreen({
             onPress={() => void showPeoplePicker()}
             style={styles.newConversationButton}
           >
-            <Text style={styles.newConversationIcon}>＋</Text>
+            <SocialUiIcon name="add" size={19} color={colors.white} />
             <Text style={styles.newConversationLabel}>New message</Text>
           </Pressable>
         </>
@@ -1893,8 +2226,6 @@ function MessagesScreen({
                   name={displayPerson(person)}
                   size={48}
                   uri={person.profile?.avatarUrl}
-                  story={storyUserIds.has(person.id)}
-                  storyViewed={storyViewedForUser(person.id)}
                 />
                 <View style={{ flex: 1, marginLeft: 12 }}>
                   <Text style={styles.rowTitle}>{displayPerson(person)}</Text>
@@ -1916,22 +2247,6 @@ function MessagesScreen({
           </ScrollView>
         </SafeAreaView>
       </Modal>
-      <Modal visible={Boolean(viewingStory)} animationType="fade" transparent onRequestClose={() => setViewingStory(null)}>
-        <View style={styles.storyViewerBackdrop}>
-          {viewingStory ? (
-            <StoryViewerCard
-              story={viewingStory}
-              onClose={() => setViewingStory(null)}
-              showProfileLink={viewingStory.author.id !== currentUserId}
-              onViewProfile={() => {
-                const authorId = viewingStory.author.id;
-                setViewingStory(null);
-                if (authorId !== currentUserId) setSelectedProfileId(authorId);
-              }}
-            />
-          ) : null}
-        </View>
-      </Modal>
       <MemberProfileModal
         userId={selectedProfileId}
         onClose={() => setSelectedProfileId(null)}
@@ -1952,12 +2267,24 @@ function MessagesScreen({
         <SafeAreaView style={styles.modalScreen}>
           <View style={styles.threadModalHeader}>
             <View style={styles.threadHeading}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Back to messages"
+                onPress={() => {
+                  setThread(null);
+                  setThreadSearchOpen(false);
+                  setThreadSearchQuery('');
+                }}
+                style={styles.threadHeaderButton}
+              >
+                <Svg width={23} height={23} viewBox="0 0 24 24" fill="none">
+                  <Path d="M19 12H5m7 7-7-7 7-7" stroke="#F8FAFC" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                </Svg>
+              </Pressable>
               <Avatar
                 name={thread ? displayPerson(thread.person) : 'E'}
                 size={42}
                 uri={thread?.person.profile?.avatarUrl}
-                story={thread ? storyUserIds.has(thread.person.id) : false}
-                storyViewed={thread ? storyViewedForUser(thread.person.id) : false}
               />
               <Pressable
                 accessibilityRole="button"
@@ -2015,20 +2342,8 @@ function MessagesScreen({
                 {threadSettingsOpen ? (
                   <AppIcon name="check" size={21} color="#FFFFFF" />
                 ) : (
-                  <Image source={CHAT_THEME_ICON} style={styles.threadThemeIcon} resizeMode="contain" accessibilityElementsHidden importantForAccessibility="no" />
+                  <ChatAppearanceIcon />
                 )}
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close conversation"
-                onPress={() => {
-                  setThread(null);
-                  setThreadSearchOpen(false);
-                  setThreadSearchQuery('');
-                }}
-                style={styles.threadHeaderButton}
-              >
-                <Text style={styles.modalCloseText}>×</Text>
               </Pressable>
             </View>
           </View>
@@ -2537,7 +2852,10 @@ function ForumSection() {
       <ScrollView contentContainerStyle={styles.forumList}>
         <Pressable accessibilityRole="button" onPress={() => { setFormError(''); setCreateOpen(true); }} style={styles.createPost}>
           <Text style={styles.createPostPrompt}>Start a discussion…</Text>
-          <View style={styles.postButton}><Text style={{ color: colors.white, fontWeight: '800' }}>＋ Post</Text></View>
+          <View style={styles.postButton}>
+            <SocialUiIcon name="add" size={15} color={colors.white} />
+            <Text style={{ color: colors.white, fontWeight: '800' }}>Post</Text>
+          </View>
         </Pressable>
         {loadError ? (
           <View>
@@ -2573,7 +2891,7 @@ function ForumSection() {
         })}
         {!loading && !loadError && posts.length === 0 ? (
           <View style={styles.emptyState}>
-            <View style={styles.emptyIcon}><Text style={{ fontSize: 30 }}>◫</Text></View>
+            <View style={styles.emptyIcon}><SocialUiIcon name="forum" size={30} color={colors.deep} /></View>
             <Text style={styles.emptyTitle}>No discussions yet</Text>
             <Text style={styles.emptySubtitle}>Be the first to share something with EKUSA.</Text>
           </View>
@@ -2741,7 +3059,7 @@ function EventsScreen() {
         )) : null}
         {!loading && !loadError && visibleEvents.length === 0 ? (
           <View style={styles.emptyState}>
-            <View style={styles.emptyIcon}><Text style={{ fontSize: 30 }}>◷</Text></View>
+            <View style={styles.emptyIcon}><SocialUiIcon name="events" size={30} color={colors.deep} /></View>
             <Text style={styles.emptyTitle}>{emptyMessages[filter].title}</Text>
             <Text style={styles.emptySubtitle}>{emptyMessages[filter].subtitle}</Text>
           </View>
@@ -2754,15 +3072,18 @@ function EventsScreen() {
 function ProfileScreen({
   profile,
   onMessageUser,
+  mode = 'profile',
 }: {
   profile: UserProfile;
   onMessageUser: (person: ConversationPerson) => void;
+  mode?: 'profile' | 'connect';
 }) {
   const { logout, reloadProfile } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [profileEditorOpen, setProfileEditorOpen] = useState(false);
   const [socialSummary, setSocialSummary] = useState<SocialSummary>({ followerCount: 0, followingCount: 0 });
+  const [socialLoading, setSocialLoading] = useState(false);
   const [stories, setStories] = useState<SocialStatus[]>([]);
   const [discoverUsers, setDiscoverUsers] = useState<SocialUser[]>([]);
   const [discoverSearch, setDiscoverSearch] = useState('');
@@ -2774,24 +3095,36 @@ function ProfileScreen({
   const [busyFollowId, setBusyFollowId] = useState('');
   const [statusComposerOpen, setStatusComposerOpen] = useState(false);
   const [statusText, setStatusText] = useState('');
+  const [statusImageAsset, setStatusImageAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [statusBusy, setStatusBusy] = useState(false);
   const [viewingStory, setViewingStory] = useState<SocialStatus | null>(null);
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null);
+  const [posts, setPosts] = useState<SocialPost[]>([]);
+  const [postComposerOpen, setPostComposerOpen] = useState(false);
+  const [postCaption, setPostCaption] = useState('');
+  const [postImageAssets, setPostImageAssets] = useState<ImagePicker.ImagePickerAsset[]>([]);
+  const [postBusy, setPostBusy] = useState(false);
+  const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const discoverRequestId = useRef(0);
   const displayName = profile.profile?.displayName || profile.username;
   const course = profile.profile?.course || 'EKUSA member';
   const initials = displayName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('');
 
   async function refreshSocial() {
+    setSocialLoading(true);
     try {
-      const [summary, activeStories] = await Promise.all([
+      const [summary, activeStories, activePosts] = await Promise.all([
         api.request<SocialSummary>('/social/me'),
         api.request<SocialStatus[]>('/social/stories'),
+        api.request<SocialPost[]>('/social/feed'),
       ]);
       setSocialSummary(summary);
       setStories(activeStories);
+      setPosts(activePosts);
     } catch (issue) {
-      setError(issue instanceof Error ? issue.message : 'Unable to load your social profile.');
+      setError(issue instanceof Error ? issue.message : 'Unable to load the social feed.');
+    } finally {
+      setSocialLoading(false);
     }
   }
 
@@ -2812,9 +3145,10 @@ function ProfileScreen({
   }
 
   useEffect(() => {
+    if (mode !== 'connect') return;
     void refreshSocial();
     void loadDiscover();
-  }, []);
+  }, [mode]);
 
   const latestStories = Array.from(stories.reduce((latest, story) => {
     if (!latest.has(story.author.id)) latest.set(story.author.id, story);
@@ -2831,7 +3165,9 @@ function ProfileScreen({
     setStories(current => current.map(item => item.id === story.id ? { ...item, viewedByMe: true } : item));
     if (story.viewedByMe) return;
     try {
-      await api.request(`/social/stories/${story.id}/view`, { method: 'POST' });
+      const result = await api.request<{ viewerCount: number }>(`/social/stories/${story.id}/view`, { method: 'POST' });
+      setViewingStory(current => current?.id === story.id ? { ...current, viewerCount: result.viewerCount } : current);
+      setStories(current => current.map(item => item.id === story.id ? { ...item, viewerCount: result.viewerCount } : item));
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : 'Unable to save that you viewed this status.');
       setViewingStory(current => current?.id === story.id ? story : current);
@@ -2916,7 +3252,9 @@ function ProfileScreen({
     setBusy(true);
     setError('');
     try {
-      await Promise.all([reloadProfile(), refreshSocial(), loadDiscover(discoverSearch)]);
+      const tasks: Promise<unknown>[] = [reloadProfile()];
+      if (mode === 'connect') tasks.push(refreshSocial(), loadDiscover(discoverSearch));
+      await Promise.all(tasks);
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : 'Unable to refresh your profile.');
     } finally {
@@ -2926,21 +3264,85 @@ function ProfileScreen({
 
   async function shareStatus() {
     const text = statusText.trim();
-    if (!text || statusBusy) return;
+    if ((!text && !statusImageAsset) || statusBusy) return;
     setStatusBusy(true);
     setError('');
     try {
-      await api.request<SocialStatus>('/social/stories', {
-        method: 'POST',
-        body: JSON.stringify({ text }),
-      });
+      if (statusImageAsset) {
+        const formData = new FormData();
+        await appendImageAsset(formData, 'file', statusImageAsset, 'status-image');
+        if (text) formData.append('text', text);
+        await api.request<SocialStatus>('/social/stories/image', { method: 'POST', body: formData });
+      } else {
+        await api.request<SocialStatus>('/social/stories', {
+          method: 'POST',
+          body: JSON.stringify({ text }),
+        });
+      }
       setStatusText('');
+      setStatusImageAsset(null);
       setStatusComposerOpen(false);
       await refreshSocial();
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : 'Unable to share your status.');
     } finally {
       setStatusBusy(false);
+    }
+  }
+
+  async function chooseStatusImage() {
+    try {
+      if (Platform.OS !== 'web') {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) throw new Error('Allow photo access to choose a status image.');
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.85,
+      });
+      if (!result.canceled) setStatusImageAsset(result.assets[0]);
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Unable to select a status image.');
+    }
+  }
+
+  async function choosePostImages() {
+    try {
+      if (Platform.OS !== 'web') {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) throw new Error('Allow photo access to choose post images.');
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        selectionLimit: 3,
+        quality: 0.85,
+      });
+      if (!result.canceled) setPostImageAssets(result.assets.slice(0, 3));
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Unable to select post images.');
+    }
+  }
+
+  async function publishPost() {
+    if (!postImageAssets.length || postBusy) return;
+    setPostBusy(true);
+    setError('');
+    try {
+      const formData = new FormData();
+      for (const asset of postImageAssets) {
+        await appendImageAsset(formData, 'images', asset, 'social-post-image');
+      }
+      if (postCaption.trim()) formData.append('caption', postCaption.trim());
+      await api.request<SocialPost>('/social/posts', { method: 'POST', body: formData });
+      setPostCaption('');
+      setPostImageAssets([]);
+      setPostComposerOpen(false);
+      await refreshSocial();
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Unable to share your photo post.');
+    } finally {
+      setPostBusy(false);
     }
   }
 
@@ -2958,185 +3360,237 @@ function ProfileScreen({
 
   return (
     <>
-      <ScrollView style={styles.screen} contentContainerStyle={styles.socialProfileContent}>
-        <View style={styles.instagramProfileHeader}>
-          <Text style={styles.instagramHandle}>@{profile.username}</Text>
-          <View style={styles.profileHeaderActions}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Refresh profile" onPress={() => void refresh()} style={styles.profileHeaderAction}>
-              <Text style={styles.profileHeaderActionText}>↻</Text>
-            </Pressable>
-          </View>
-        </View>
-
-        <View style={styles.instagramProfileSummary}>
-          <Pressable accessibilityRole="button" accessibilityLabel={stories.some(story => story.author.id === profile.id) ? 'View your status' : 'Add a status'} onPress={() => {
-            const ownStory = latestStories.find(story => story.author.id === profile.id);
-            if (ownStory) void showStatus(ownStory);
-            else setStatusComposerOpen(true);
-          }}>
-            <Avatar
-              size={80}
-              name={initials || displayName}
-              uri={profile.profile?.avatarUrl}
-              story={stories.some(story => story.author.id === profile.id)}
-              storyViewed={storyViewedForUser(profile.id)}
-            />
-          </Pressable>
-          <View style={styles.profileStats}>
-            <View style={styles.profileStat}>
-              <Text style={styles.profileStatValue}>{stories.filter(story => story.author.id === profile.id).length}</Text>
-              <Text style={styles.profileStatLabel}>status updates</Text>
-            </View>
-            <Pressable accessibilityRole="button" onPress={() => void showNetwork('followers')} style={styles.profileStat}>
-              <Text style={styles.profileStatValue}>{socialSummary.followerCount}</Text>
-              <Text style={styles.profileStatLabel}>followers</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => void showNetwork('following')} style={styles.profileStat}>
-              <Text style={styles.profileStatValue}>{socialSummary.followingCount}</Text>
-              <Text style={styles.profileStatLabel}>following</Text>
-            </Pressable>
-          </View>
-        </View>
-
-        <View style={styles.profileIdentity}>
-          <Text style={styles.profileIdentityName}>{displayName}</Text>
-          <Text style={styles.profileIdentityMeta}>{course} · @{profile.username}</Text>
-          {profile.profile?.bio ? <Text style={styles.profileIdentityBio}>{profile.profile.bio}</Text> : null}
-          {profile.profile?.instagramHandle || profile.profile?.tiktokHandle ? (
-            <View style={styles.socialLinks}>
-              {profile.profile.instagramHandle ? (
-                <Pressable accessibilityRole="link" onPress={() => openSocialProfile('instagram', profile.profile!.instagramHandle!)} style={styles.socialLinkButton}>
-                  <Text style={styles.socialLinkText}>Instagram · @{profile.profile.instagramHandle.replace(/^@/, '')}</Text>
-                </Pressable>
-              ) : null}
-              {profile.profile.tiktokHandle ? (
-                <Pressable accessibilityRole="link" onPress={() => openSocialProfile('tiktok', profile.profile!.tiktokHandle!)} style={styles.socialLinkButton}>
-                  <Text style={styles.socialLinkText}>TikTok · @{profile.profile.tiktokHandle.replace(/^@/, '')}</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
-          <Text style={styles.profileIdentityMeta}>{profile.email}</Text>
-        </View>
-
-        <Pressable accessibilityRole="button" onPress={() => setProfileEditorOpen(true)} style={styles.editProfileDetailsButton}>
-          <Text style={styles.editProfileDetailsText}>Edit bio and social links</Text>
-        </Pressable>
-        <View style={styles.profileActionsRow}>
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void changeProfilePicture()} style={styles.profileActionButton}>
-            <Text style={styles.profileActionButtonText}>{busy ? 'Please wait…' : 'Edit profile photo'}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => setStatusComposerOpen(true)} style={[styles.profileActionButton, styles.profileActionPrimary]}>
-            <Text style={[styles.profileActionButtonText, styles.profileActionPrimaryText]}>Share status</Text>
-          </Pressable>
-        </View>
-        <View style={styles.profileSectionHeader}>
-          <Text style={styles.profileSectionTitle}>Status updates</Text>
-          <Text style={styles.profileSectionMeta}>Text · expires after 24 hours</Text>
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.storyRail}>
-          <Pressable accessibilityRole="button" onPress={() => {
-            const ownStory = latestStories.find(story => story.author.id === profile.id);
-            if (ownStory) void showStatus(ownStory);
-            else setStatusComposerOpen(true);
-          }} style={styles.storyTile}>
-            <View style={styles.storyTileAvatar}>
-              <Avatar
-                size={54}
-                name={initials || displayName}
-                uri={profile.profile?.avatarUrl}
-                story={stories.some(story => story.author.id === profile.id)}
-                storyViewed={storyViewedForUser(profile.id)}
-              />
-              {!stories.some(story => story.author.id === profile.id) ? <View style={styles.storyAddBadge}><Text style={styles.storyAddBadgeText}>+</Text></View> : null}
-            </View>
-            <Text numberOfLines={1} style={styles.storyTileLabel}>Your status</Text>
-          </Pressable>
-          {latestStories.filter(story => story.author.id !== profile.id).map(story => (
-            <Pressable key={story.id} accessibilityRole="button" onPress={() => void showStatus(story)} style={styles.storyTile}>
-              <View style={styles.storyTileAvatar}>
-                <Avatar size={54} name={story.author.profile?.displayName || story.author.username} uri={story.author.profile?.avatarUrl} story storyViewed={storyViewedForUser(story.author.id)} />
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={[styles.socialProfileContent, mode === 'connect' && styles.connectContent]}
+      >
+        {mode === 'connect' ? (
+          <>
+            <ScreenHeader title="Connect" subtitle="Your EKUSA social hub" />
+            <View style={styles.connectHero}>
+              <View style={styles.connectHeroMark}>
+                <AppIcon name="account-group-outline" size={24} color={colors.deep} />
+                <Text style={styles.connectHeroEyebrow}>EKUSA SOCIAL</Text>
               </View>
-              <Text numberOfLines={1} style={styles.storyTileLabel}>{story.author.profile?.displayName || story.author.username}</Text>
-            </Pressable>
-          ))}
-          {!latestStories.length ? <Text style={styles.profileSectionMeta}>Follow members to see their status updates here.</Text> : null}
-        </ScrollView>
-
-        <View style={styles.profileSectionHeader}>
-          <Text style={styles.profileSectionTitle}>Discover people</Text>
-          <Text style={styles.profileSectionMeta}>Find EKUSA members to follow</Text>
-        </View>
-        <View style={[styles.searchBox, styles.discoverSearchBox]}>
-          <Text style={styles.searchIcon}>⌕</Text>
-          <TextInput
-            value={discoverSearch}
-            onChangeText={value => {
-              setDiscoverSearch(value);
-              void loadDiscover(value);
-            }}
-            placeholder="Search name, username or course"
-            placeholderTextColor={colors.muted}
-            style={styles.searchInput}
-            autoCapitalize="none"
-          />
-        </View>
-        {discoverLoading ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
-        {!discoverLoading && discoverUsers.map(user => (
-          <View key={user.id} style={styles.discoverPersonRow}>
-            <Pressable accessibilityRole="button" accessibilityLabel={`View ${user.profile?.displayName || user.username}'s profile`} onPress={() => setSelectedProfileId(user.id)} style={styles.discoverPersonIdentity}>
-              <Avatar
-                size={44}
-                name={user.profile?.displayName || user.username}
-                uri={user.profile?.avatarUrl}
-                story={stories.some(story => story.author.id === user.id)}
-                storyViewed={storyViewedForUser(user.id)}
-              />
-              <View style={styles.discoverPersonInfo}>
-                <Text style={styles.rowTitle}>{user.profile?.displayName || user.username}</Text>
-                <Text numberOfLines={1} style={styles.cardMeta}>@{user.username}{user.profile?.course ? ` · ${user.profile.course}` : ''}</Text>
+              <Text style={styles.connectHeroTitle}>Your campus, a little closer.</Text>
+              <Text style={styles.connectHeroDescription}>Share a moment, see what members are posting, and find your people.</Text>
+              <View style={styles.connectHeroActions}>
+                <Pressable accessibilityRole="button" onPress={() => setPostComposerOpen(true)} style={styles.connectPrimaryAction}>
+                  <View style={styles.connectActionLabel}>
+                    <SocialUiIcon name="add" size={15} color={colors.white} />
+                    <Text style={styles.connectPrimaryActionText}>Create post</Text>
+                  </View>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={() => setStatusComposerOpen(true)} style={styles.connectSecondaryAction}>
+                  <Text style={styles.connectSecondaryActionText}>Share status</Text>
+                </Pressable>
               </View>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              disabled={Boolean(busyFollowId) || user.isFriend}
-              onPress={() => void toggleFollow(user)}
-              style={[styles.followButton, user.isFollowing && styles.followButtonFollowing, user.isFriend && styles.friendButton]}
-            >
-              <Text style={[styles.followButtonText, user.isFollowing && styles.followButtonFollowingText, user.isFriend && styles.friendButtonText]}>
-                {busyFollowId === user.id ? '…' : user.isFriend ? 'Friends' : user.isFollowing ? 'Following' : user.isFollowedBy ? 'Follow back' : 'Follow'}
-              </Text>
-            </Pressable>
-          </View>
-        ))}
-        {!discoverLoading && !discoverUsers.length ? <Text style={styles.profileSectionMeta}>No members found. Try another search.</Text> : null}
+              <View style={styles.connectStats}>
+                <Pressable accessibilityRole="button" onPress={() => void showNetwork('followers')} style={styles.connectStat}>
+                  <Text style={styles.connectStatValue}>{socialSummary.followerCount}</Text>
+                  <Text style={styles.connectStatLabel}>followers</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={() => void showNetwork('following')} style={styles.connectStat}>
+                  <Text style={styles.connectStatValue}>{socialSummary.followingCount}</Text>
+                  <Text style={styles.connectStatLabel}>following</Text>
+                </Pressable>
+              </View>
+            </View>
+            {error ? <Text accessibilityRole="alert" style={styles.inlineError}>{error}</Text> : null}
+            <View style={styles.connectSectionCard}>
+              <View style={styles.profileSectionHeader}>
+                <View>
+                  <Text style={styles.profileSectionTitle}>Status updates</Text>
+                </View>
+                <Pressable accessibilityRole="button" onPress={() => setStatusComposerOpen(true)} style={styles.connectSmallAction}>
+                  <View style={styles.connectActionLabel}>
+                    <SocialUiIcon name="add" size={13} color={colors.deep} />
+                    <Text style={styles.connectSmallActionText}>Status</Text>
+                  </View>
+                </Pressable>
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.storyRail}>
+                <Pressable accessibilityRole="button" onPress={() => {
+                  const ownStory = latestStories.find(story => story.author.id === profile.id);
+                  if (ownStory) void showStatus(ownStory);
+                  else setStatusComposerOpen(true);
+                }} style={styles.storyTile}>
+                  <View style={styles.storyTileAvatar}>
+                    <Avatar
+                      size={54}
+                      name={initials || displayName}
+                      uri={profile.profile?.avatarUrl}
+                      story={stories.some(story => story.author.id === profile.id)}
+                      storyViewed={storyViewedForUser(profile.id)}
+                    />
+                    {!stories.some(story => story.author.id === profile.id) ? (
+                      <View style={styles.storyAddBadge}><SocialUiIcon name="add" size={12} color={colors.white} /></View>
+                    ) : null}
+                  </View>
+                  <Text numberOfLines={1} style={styles.storyTileLabel}>Your status</Text>
+                </Pressable>
+                {latestStories.filter(story => story.author.id !== profile.id).map(story => (
+                  <Pressable key={story.id} accessibilityRole="button" onPress={() => void showStatus(story)} style={styles.storyTile}>
+                    <View style={styles.storyTileAvatar}>
+                      <Avatar size={54} name={story.author.profile?.displayName || story.author.username} uri={story.author.profile?.avatarUrl} story storyViewed={storyViewedForUser(story.author.id)} />
+                    </View>
+                    <Text numberOfLines={1} style={styles.storyTileLabel}>{story.author.profile?.displayName || story.author.username}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+              {socialLoading ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
+              {!socialLoading && !latestStories.length ? <Text style={styles.connectEmptyHint}>Follow members to see their status updates here.</Text> : null}
+            </View>
 
-        <View style={styles.profileSectionHeader}>
-          <Text style={styles.profileSectionTitle}>Account</Text>
-        </View>
-        {[
-          ['Interests', profile.profile?.interests?.length ? profile.profile.interests.join(', ') : 'No interests added'],
-          ['Discoverability', profile.profile?.isDiscoverable ? 'Your profile can be discovered' : 'Your profile is hidden'],
-          ['Membership', profile.status === 'VERIFIED' ? 'Verified member' : 'Membership pending'],
-        ].map(([title, subtitle]) => (
-          <View key={title} style={styles.profileInfoRow}>
-            <Text style={styles.profileInfoTitle}>{title}</Text>
-            <Text style={styles.profileInfoSubtitle}>{subtitle}</Text>
-          </View>
-        ))}
-        {error ? <Text accessibilityRole="alert" style={styles.inlineError}>{error}</Text> : null}
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void signOut()} style={styles.signOutButton}>
-          <Text style={styles.signOutText}>{busy ? 'Please wait…' : 'Sign out'}</Text>
-        </Pressable>
+            <View style={styles.connectSectionCard}>
+              <View style={styles.profileSectionHeader}>
+                <View>
+                  <Text style={styles.profileSectionTitle}>Community posts</Text>
+                  <Text style={styles.connectSectionSubtitle}>Moments shared by EKUSA members</Text>
+                </View>
+                <Pressable accessibilityRole="button" onPress={() => setPostComposerOpen(true)} style={styles.connectSmallAction}>
+                  <View style={styles.connectActionLabel}>
+                    <SocialUiIcon name="add" size={13} color={colors.deep} />
+                    <Text style={styles.connectSmallActionText}>Post</Text>
+                  </View>
+                </Pressable>
+              </View>
+              {socialLoading ? (
+                <ActivityIndicator color={colors.deep} style={styles.inboxLoader} />
+              ) : posts.length ? (
+                <SocialPostGrid posts={posts} onSelect={setSelectedPostId} />
+              ) : (
+                <Text style={styles.connectEmptyHint}>No posts yet. Be the first to share a photo.</Text>
+              )}
+            </View>
+
+            <View style={styles.connectSectionCard}>
+              <View style={styles.profileSectionHeader}>
+                <View>
+                  <Text style={styles.profileSectionTitle}>Discover people</Text>
+                  <Text style={styles.connectSectionSubtitle}>Meet more of the EKUSA community</Text>
+                </View>
+              </View>
+              <View style={[styles.searchBox, styles.discoverSearchBox]}>
+                <Text style={styles.searchIcon}>⌕</Text>
+                <TextInput
+                  value={discoverSearch}
+                  onChangeText={value => {
+                    setDiscoverSearch(value);
+                    void loadDiscover(value);
+                  }}
+                  placeholder="Search name, username or course"
+                  placeholderTextColor={colors.muted}
+                  style={styles.searchInput}
+                  autoCapitalize="none"
+                />
+              </View>
+              {discoverLoading ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
+              {!discoverLoading && discoverUsers.map(user => (
+                <View key={user.id} style={styles.discoverPersonRow}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`View ${user.profile?.displayName || user.username}'s profile`} onPress={() => setSelectedProfileId(user.id)} style={styles.discoverPersonIdentity}>
+                    <Avatar size={44} name={user.profile?.displayName || user.username} uri={user.profile?.avatarUrl} />
+                    <View style={styles.discoverPersonInfo}>
+                      <Text style={styles.rowTitle}>{user.profile?.displayName || user.username}</Text>
+                      <Text numberOfLines={1} style={styles.cardMeta}>@{user.username}{user.profile?.course ? ` · ${user.profile.course}` : ''}</Text>
+                    </View>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={Boolean(busyFollowId) || user.isFriend}
+                    onPress={() => void toggleFollow(user)}
+                    style={[styles.followButton, user.isFollowing && styles.followButtonFollowing, user.isFriend && styles.friendButton]}
+                  >
+                    <Text style={[styles.followButtonText, user.isFollowing && styles.followButtonFollowingText, user.isFriend && styles.friendButtonText]}>
+                      {busyFollowId === user.id ? '…' : user.isFriend ? 'Friends' : user.isFollowing ? 'Following' : user.isFollowedBy ? 'Follow back' : 'Follow'}
+                    </Text>
+                  </Pressable>
+                </View>
+              ))}
+              {!discoverLoading && !discoverUsers.length ? <Text style={styles.profileSectionMeta}>No members found. Try another search.</Text> : null}
+            </View>
+          </>
+        ) : (
+          <>
+            <View style={styles.instagramProfileHeader}>
+              <Text style={styles.instagramHandle}>@{profile.username}</Text>
+              <View style={styles.profileHeaderActions}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Refresh profile" onPress={() => void refresh()} style={styles.profileHeaderAction}>
+                  <Text style={styles.profileHeaderActionText}>↻</Text>
+                </Pressable>
+              </View>
+            </View>
+            <View style={styles.instagramProfileSummary}>
+              <Avatar size={80} name={initials || displayName} uri={profile.profile?.avatarUrl} />
+              <View style={styles.profileIdentity}>
+                <Text style={styles.profileIdentityName}>{displayName}</Text>
+                <Text style={styles.profileIdentityMeta}>{course} · @{profile.username}</Text>
+              </View>
+            </View>
+            <View style={styles.profileIdentity}>
+              {profile.profile?.bio ? <Text style={styles.profileIdentityBio}>{profile.profile.bio}</Text> : null}
+              {profile.profile?.instagramHandle || profile.profile?.tiktokHandle ? (
+                <View style={styles.socialLinks}>
+                  {profile.profile.instagramHandle ? (
+                    <Pressable accessibilityRole="link" onPress={() => openSocialProfile('instagram', profile.profile!.instagramHandle!)} style={styles.socialLinkButton}>
+                      <Text style={styles.socialLinkText}>Instagram · @{profile.profile.instagramHandle.replace(/^@/, '')}</Text>
+                    </Pressable>
+                  ) : null}
+                  {profile.profile.tiktokHandle ? (
+                    <Pressable accessibilityRole="link" onPress={() => openSocialProfile('tiktok', profile.profile!.tiktokHandle!)} style={styles.socialLinkButton}>
+                      <Text style={styles.socialLinkText}>TikTok · @{profile.profile.tiktokHandle.replace(/^@/, '')}</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
+              <Text style={styles.profileIdentityMeta}>{profile.email}</Text>
+            </View>
+            <Pressable accessibilityRole="button" onPress={() => setProfileEditorOpen(true)} style={styles.editProfileDetailsButton}>
+              <Text style={styles.editProfileDetailsText}>Edit bio and social links</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" disabled={busy} onPress={() => void changeProfilePicture()} style={[styles.profileActionButton, styles.profilePhotoButton]}>
+              <Text style={styles.profileActionButtonText}>{busy ? 'Please wait…' : 'Edit profile photo'}</Text>
+            </Pressable>
+            <View style={styles.profileSectionHeader}>
+              <Text style={styles.profileSectionTitle}>Account</Text>
+            </View>
+            {[
+              ['Interests', profile.profile?.interests?.length ? profile.profile.interests.join(', ') : 'No interests added'],
+              ['Discoverability', profile.profile?.isDiscoverable ? 'Your profile can be discovered' : 'Your profile is hidden'],
+              ['Membership', profile.status === 'VERIFIED' ? 'Verified member' : 'Membership pending'],
+            ].map(([title, subtitle]) => (
+              <View key={title} style={styles.profileInfoRow}>
+                <Text style={styles.profileInfoTitle}>{title}</Text>
+                <Text style={styles.profileInfoSubtitle}>{subtitle}</Text>
+              </View>
+            ))}
+            {error ? <Text accessibilityRole="alert" style={styles.inlineError}>{error}</Text> : null}
+            <Pressable accessibilityRole="button" disabled={busy} onPress={() => void signOut()} style={styles.signOutButton}>
+              <Text style={styles.signOutText}>{busy ? 'Please wait…' : 'Sign out'}</Text>
+            </Pressable>
+          </>
+        )}
       </ScrollView>
 
       <Modal visible={statusComposerOpen} animationType="slide" onRequestClose={() => setStatusComposerOpen(false)}>
         <SafeAreaView style={styles.modalScreen}>
           <View style={styles.modalHeader}>
-            <View><Text style={styles.modalTitle}>Share a status</Text><Text style={styles.modalSubtitle}>Text only · visible to your followers for 24 hours</Text></View>
+            <View><Text style={styles.modalTitle}>Share a status</Text><Text style={styles.modalSubtitle}>Photo or text · expires after 24 hours</Text></View>
             <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setStatusComposerOpen(false)} style={styles.modalClose}><Text style={styles.modalCloseText}>×</Text></Pressable>
           </View>
           <View style={styles.statusComposerContent}>
+            {statusImageAsset ? (
+              <View style={styles.statusImagePreviewFrame}>
+                <Image source={{ uri: statusImageAsset.uri }} style={styles.statusImagePreview} resizeMode="cover" />
+                <Pressable accessibilityRole="button" accessibilityLabel="Remove status image" onPress={() => setStatusImageAsset(null)} style={styles.previewRemoveButton}>
+                  <Text style={styles.previewRemoveText}>×</Text>
+                </Pressable>
+              </View>
+            ) : null}
+            <Pressable accessibilityRole="button" onPress={() => void chooseStatusImage()} style={styles.imagePickerButton}>
+              <PaperclipIcon size={19} color={colors.deep} />
+              <Text style={styles.imagePickerButtonText}>{statusImageAsset ? 'Change photo' : 'Add a photo'}</Text>
+            </Pressable>
             <TextInput
               value={statusText}
               onChangeText={setStatusText}
@@ -3145,16 +3599,58 @@ function ProfileScreen({
               style={styles.statusComposerInput}
               multiline
               maxLength={500}
-              autoFocus
             />
             <Text style={styles.statusCharacterCount}>{statusText.length}/500</Text>
-            <Pressable accessibilityRole="button" disabled={!statusText.trim() || statusBusy} onPress={() => void shareStatus()} style={[styles.authSubmit, (!statusText.trim() || statusBusy) && styles.buttonDisabled]}>
+            <Pressable accessibilityRole="button" disabled={(!statusText.trim() && !statusImageAsset) || statusBusy} onPress={() => void shareStatus()} style={[styles.authSubmit, ((!statusText.trim() && !statusImageAsset) || statusBusy) && styles.buttonDisabled]}>
               <Text style={styles.authSubmitText}>{statusBusy ? 'Sharing…' : 'Share status'}</Text>
             </Pressable>
             {error ? <Text accessibilityRole="alert" style={styles.inlineError}>{error}</Text> : null}
           </View>
         </SafeAreaView>
       </Modal>
+
+      <Modal visible={postComposerOpen} animationType="slide" onRequestClose={() => setPostComposerOpen(false)}>
+        <SafeAreaView style={styles.modalScreen}>
+          <View style={styles.modalHeader}>
+            <View><Text style={styles.modalTitle}>Create a photo post</Text><Text style={styles.modalSubtitle}>Share up to 3 images with everyone on EKUSA</Text></View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setPostComposerOpen(false)} style={styles.modalClose}><Text style={styles.modalCloseText}>×</Text></Pressable>
+          </View>
+          <ScrollView contentContainerStyle={styles.postComposerContent}>
+            {postImageAssets.length ? (
+              <View style={styles.postPreviewRow}>
+                {postImageAssets.map((asset, index) => (
+                  <View key={`${asset.uri}-${index}`} style={styles.postPreviewFrame}>
+                    <Image source={{ uri: asset.uri }} style={styles.postPreviewImage} resizeMode="cover" />
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Remove image ${index + 1}`} onPress={() => setPostImageAssets(current => current.filter((_, itemIndex) => itemIndex !== index))} style={styles.previewRemoveButton}>
+                      <Text style={styles.previewRemoveText}>×</Text>
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            <Pressable accessibilityRole="button" onPress={() => void choosePostImages()} style={styles.imagePickerButton}>
+              <AppIcon name="image-multiple-outline" size={19} color={colors.deep} />
+              <Text style={styles.imagePickerButtonText}>{postImageAssets.length ? 'Choose different photos' : 'Choose up to 3 photos'}</Text>
+            </Pressable>
+            <TextInput
+              value={postCaption}
+              onChangeText={setPostCaption}
+              placeholder="Write a caption…"
+              placeholderTextColor={colors.muted}
+              style={styles.postCaptionInput}
+              multiline
+              maxLength={2200}
+            />
+            <Text style={styles.statusCharacterCount}>{postCaption.length}/2200</Text>
+            <Pressable accessibilityRole="button" disabled={!postImageAssets.length || postBusy} onPress={() => void publishPost()} style={[styles.authSubmit, (!postImageAssets.length || postBusy) && styles.buttonDisabled]}>
+              <Text style={styles.authSubmitText}>{postBusy ? 'Posting…' : 'Share post'}</Text>
+            </Pressable>
+            {error ? <Text accessibilityRole="alert" style={styles.inlineError}>{error}</Text> : null}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+
+      <SocialPostViewerModal postId={selectedPostId} onClose={() => setSelectedPostId(null)} />
 
       <Modal visible={Boolean(viewingStory)} animationType="fade" transparent onRequestClose={() => setViewingStory(null)}>
         <View style={styles.storyViewerBackdrop}>
@@ -3163,6 +3659,7 @@ function ProfileScreen({
               story={viewingStory}
               onClose={() => setViewingStory(null)}
               showProfileLink={viewingStory.author.id !== profile.id}
+              showViewerCount={viewingStory.author.id === profile.id}
               onViewProfile={() => {
                 const authorId = viewingStory.author.id;
                 setViewingStory(null);
@@ -3232,26 +3729,14 @@ function ProfileScreen({
   );
 }
 
-function ConnectScreen() {
-  return (
-    <View style={styles.screen}>
-      <ScreenHeader title="Connect" subtitle="Discover EKUSA students" />
-      <View style={styles.connectComingSoonContent}>
-        <View style={styles.connectComingSoonCard}>
-          <View style={styles.connectComingSoonIcon}>
-            <TabSvgIcon name="Connect" size={38} color={colors.deep} />
-          </View>
-          <View style={styles.connectComingSoonBadge}>
-            <Text style={styles.connectComingSoonBadgeText}>COMING SOON</Text>
-          </View>
-          <Text style={styles.connectComingSoonTitle}>Connect</Text>
-          <Text style={styles.connectComingSoonDescription}>
-            This section is being prepared and will be available in a future EKUSA update.
-          </Text>
-        </View>
-      </View>
-    </View>
-  );
+function ConnectScreen({
+  profile,
+  onMessageUser,
+}: {
+  profile: UserProfile;
+  onMessageUser: (person: ConversationPerson) => void;
+}) {
+  return <ProfileScreen profile={profile} onMessageUser={onMessageUser} mode="connect" />;
 }
 
 function SettingsScreen({
@@ -3437,10 +3922,7 @@ function AuthenticatedApp() {
     return (
       <SafeAreaView style={styles.app}>
         <StatusBar barStyle={darkMode ? 'light-content' : 'dark-content'} />
-        <View style={styles.statusScreen}>
-          <ActivityIndicator color={colors.deep} size="large" />
-          <Text style={styles.statusCopy}>Loading your EKUSA account…</Text>
-        </View>
+        <AppLoadingScreen message="Loading your EKUSA account…" />
       </SafeAreaView>
     );
   }
@@ -3450,10 +3932,7 @@ function AuthenticatedApp() {
     return (
       <SafeAreaView style={styles.app}>
         <StatusBar barStyle="dark-content" />
-        <View style={styles.statusScreen}>
-          <ActivityIndicator color={colors.deep} size="large" />
-          <Text style={styles.statusCopy}>Loading your profile…</Text>
-        </View>
+        <AppLoadingScreen message="Loading your profile…" />
       </SafeAreaView>
     );
   }
@@ -3469,7 +3948,7 @@ function AuthenticatedApp() {
             <Text style={styles.offlineBannerText}>Offline mode · showing saved information where available</Text>
           </View>
         ) : null}
-        {tab === 'Home' && <HomeScreen setTab={setTab} displayName={profile.profile?.displayName || profile.username} unreadCount={unreadCount} />}
+        {tab === 'Home' && <HomeScreen setTab={setTab} displayName={profile.profile?.displayName || profile.username} avatarUrl={profile.profile?.avatarUrl ?? null} unreadCount={unreadCount} />}
         {tab === 'Messages' && (
           <MessagesScreen
             currentUserId={profile.id}
@@ -3488,7 +3967,15 @@ function AuthenticatedApp() {
             }}
           />
         )}
-        {tab === 'Connect' && <ConnectScreen />}
+        {tab === 'Connect' && (
+          <ConnectScreen
+            profile={profile}
+            onMessageUser={person => {
+              setPendingMessageTarget(person);
+              setTab('Messages');
+            }}
+          />
+        )}
         {tab === 'Settings' && (
           <SettingsScreen
             darkMode={darkMode}
@@ -3576,6 +4063,7 @@ function createStyles() {
   pendingTitle: { color: '#166534', fontWeight: '800', fontSize: 14 },
   pendingCopy: { color: '#166534', fontSize: 13, lineHeight: 18, marginTop: 4 },
   statusScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
+  loadingArtwork: { width: 260, height: 260 },
   statusCopy: { color: colors.secondary, fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 12 },
   offlineBanner: { backgroundColor: '#FEF3C7', paddingHorizontal: 14, paddingVertical: 8, alignItems: 'center' },
   offlineBannerText: { color: '#92400E', fontSize: 11, fontWeight: '700', textAlign: 'center' },
@@ -3669,7 +4157,6 @@ function createStyles() {
   seamlessListContent: { paddingHorizontal: 0, paddingTop: 8, gap: 0 },
   inboxLoader: { marginTop: 20 },
   newConversationButton: { position: 'absolute', right: 20, bottom: 18, minHeight: 54, borderRadius: 27, paddingHorizontal: 18, backgroundColor: colors.deep, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, elevation: 5, shadowColor: '#102A43', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
-  newConversationIcon: { color: colors.white, fontSize: 24, fontWeight: '500', lineHeight: 28 },
   newConversationLabel: { color: colors.white, fontSize: 13, fontWeight: '800' },
   modalScreen: { flex: 1, backgroundColor: colors.background },
   modalHeader: { minHeight: 76, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.border },
@@ -3711,7 +4198,7 @@ function createStyles() {
   messageTextMine: { color: colors.white },
   messageMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 5, marginTop: 5 },
   messageTime: { color: colors.muted, fontSize: 10, textAlign: 'right' },
-  messageStatus: { minWidth: 12, minHeight: 14, alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: '800', letterSpacing: -2 },
+  messageStatus: { minWidth: 12, minHeight: 14, alignItems: 'center', justifyContent: 'center' },
   messageTimeMine: { color: '#D8F1FF' },
   messageComposer: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.border },
   threadComposerDock: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 14, marginTop: 8, marginBottom: 12, backgroundColor: 'transparent' },
@@ -3779,7 +4266,7 @@ function createStyles() {
   emptyTitle: { color: colors.text, fontSize: 17, fontWeight: '800' },
   emptySubtitle: { color: colors.secondary, fontSize: 13, marginTop: 6 },
   createPost: { height: 64, backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  postButton: { backgroundColor: colors.deep, borderRadius: 10, paddingHorizontal: 13, paddingVertical: 8 },
+  postButton: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.deep, borderRadius: 10, paddingHorizontal: 13, paddingVertical: 8 },
   filterRow: { height: 52, flexDirection: 'row', paddingHorizontal: 20, gap: 8 },
   filterChip: { height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
   filterChipActive: { backgroundColor: colors.deep, borderColor: colors.deep },
@@ -3790,6 +4277,27 @@ function createStyles() {
   registerText: { color: colors.deep, fontSize: 11, fontWeight: '800' },
   profileCard: { minHeight: 270, borderRadius: 24, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', paddingVertical: 20, marginBottom: 12 },
   socialProfileContent: { paddingHorizontal: 20, paddingBottom: 36 },
+  connectContent: { paddingHorizontal: 0, paddingBottom: 36 },
+  connectHero: { marginHorizontal: 16, marginTop: 6, padding: 20, borderRadius: 24, backgroundColor: colors.pale, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
+  connectHeroMark: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  connectHeroEyebrow: { color: colors.deep, fontSize: 10, fontWeight: '900', letterSpacing: 1.4 },
+  connectHeroTitle: { color: colors.text, fontSize: 24, lineHeight: 30, fontWeight: '900', marginTop: 18 },
+  connectHeroDescription: { color: colors.secondary, fontSize: 13, lineHeight: 19, marginTop: 7 },
+  connectHeroActions: { flexDirection: 'row', gap: 9, marginTop: 18 },
+  connectPrimaryAction: { minHeight: 42, flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 12, paddingHorizontal: 10, backgroundColor: colors.deep },
+  connectPrimaryActionText: { color: colors.white, fontSize: 12, fontWeight: '900' },
+  connectActionLabel: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  connectSecondaryAction: { minHeight: 42, flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 12, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
+  connectSecondaryActionText: { color: colors.deep, fontSize: 12, fontWeight: '900' },
+  connectStats: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.border, marginTop: 18, paddingTop: 12 },
+  connectStat: { flex: 1, alignItems: 'center' },
+  connectStatValue: { color: colors.text, fontSize: 16, fontWeight: '900' },
+  connectStatLabel: { color: colors.secondary, fontSize: 10, marginTop: 2 },
+  connectSectionCard: { marginHorizontal: 16, marginTop: 14, paddingHorizontal: 14, paddingBottom: 14, borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
+  connectSectionSubtitle: { color: colors.muted, fontSize: 10, marginTop: 3 },
+  connectSmallAction: { minHeight: 32, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderRadius: 10, backgroundColor: colors.pale },
+  connectSmallActionText: { color: colors.deep, fontSize: 11, fontWeight: '900' },
+  connectEmptyHint: { color: colors.secondary, fontSize: 12, lineHeight: 18, textAlign: 'center', paddingVertical: 20, paddingHorizontal: 12 },
   instagramProfileHeader: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   instagramHandle: { color: colors.text, fontSize: 19, fontWeight: '900' },
   profileHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -3797,9 +4305,9 @@ function createStyles() {
   profileHeaderActionText: { color: colors.text, fontSize: 23, lineHeight: 26, fontWeight: '700' },
   instagramProfileSummary: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
   profileStats: { flex: 1, flexDirection: 'row', justifyContent: 'space-around', marginLeft: 10 },
-  profileStat: { minWidth: 64, alignItems: 'center', justifyContent: 'center', paddingVertical: 6 },
-  profileStatValue: { color: colors.text, fontSize: 18, fontWeight: '900' },
-  profileStatLabel: { color: colors.secondary, fontSize: 11, marginTop: 2 },
+  profileStat: { minWidth: 48, alignItems: 'center', justifyContent: 'center', paddingVertical: 6 },
+  profileStatValue: { color: colors.text, fontSize: 17, fontWeight: '900' },
+  profileStatLabel: { color: colors.secondary, fontSize: 10, marginTop: 2 },
   profileIdentity: { marginTop: 4 },
   profileIdentityName: { color: colors.text, fontSize: 15, fontWeight: '900' },
   profileIdentityMeta: { color: colors.secondary, fontSize: 12, marginTop: 3 },
@@ -3817,18 +4325,43 @@ function createStyles() {
   profileEditorHint: { color: colors.muted, fontSize: 11, marginTop: 5 },
   profileActionsRow: { flexDirection: 'row', gap: 8, marginTop: 15 },
   profileActionButton: { flex: 1, height: 40, borderRadius: 11, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  profilePhotoButton: { alignSelf: 'stretch', marginTop: 14 },
   profileActionButtonText: { color: colors.text, fontSize: 12, fontWeight: '800' },
   profileActionPrimary: { backgroundColor: colors.deep, borderColor: colors.deep },
   profileActionPrimaryText: { color: colors.white },
   profileSectionHeader: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },
   profileSectionTitle: { color: colors.text, fontSize: 15, fontWeight: '900' },
   profileSectionMeta: { color: colors.muted, fontSize: 11, flexShrink: 1, textAlign: 'right' },
+  newPostButton: { backgroundColor: colors.pale, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7 },
+  newPostButtonText: { color: colors.deep, fontSize: 12, fontWeight: '800' },
+  socialPostGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 5 },
+  socialPostGridTile: { width: '32%', aspectRatio: 1, borderRadius: 8, backgroundColor: colors.pale, overflow: 'hidden', marginBottom: 3 },
+  socialPostMultiImageBadge: { position: 'absolute', top: 7, right: 7, width: 25, height: 25, borderRadius: 13, backgroundColor: 'rgba(16,42,67,0.68)', alignItems: 'center', justifyContent: 'center' },
+  postViewerContent: { padding: 16, paddingBottom: 32 },
+  postViewerImageFrame: { width: '100%', aspectRatio: 1, maxHeight: 480, borderRadius: 16, overflow: 'hidden', backgroundColor: '#0B1220', alignSelf: 'center' },
+  postViewerImage: { width: '100%', height: '100%' },
+  postViewerCarouselControls: { position: 'absolute', left: 10, right: 10, top: '45%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  postViewerCarouselButton: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(16,42,67,0.7)', alignItems: 'center', justifyContent: 'center' },
+  postViewerCarouselText: { color: colors.white, fontSize: 27, lineHeight: 30 },
+  postViewerImageCount: { color: colors.white, backgroundColor: 'rgba(16,42,67,0.7)', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 12, fontSize: 11, fontWeight: '800' },
+  postViewerActions: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  postViewerAction: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  postViewerLikeIcon: { color: colors.secondary, fontSize: 20 },
+  postViewerLiked: { color: colors.error },
+  postViewerActionText: { color: colors.secondary, fontSize: 11, fontWeight: '700' },
+  postViewerCaption: { color: colors.text, fontSize: 13, lineHeight: 20, marginBottom: 10 },
+  postViewerCaptionName: { color: colors.text, fontWeight: '900' },
+  postViewerComments: { gap: 8, paddingVertical: 8 },
+  postViewerComment: { color: colors.secondary, fontSize: 12, lineHeight: 18 },
+  postCommentComposer: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, borderTopColor: colors.border, marginTop: 8 },
+  postCommentInput: { flex: 1, color: colors.text, fontSize: 13, paddingVertical: 10 },
+  postCommentButton: { paddingHorizontal: 10, paddingVertical: 8 },
+  postCommentButtonText: { color: colors.deep, fontSize: 12, fontWeight: '900' },
   storyRail: { gap: 12, paddingVertical: 6, paddingRight: 20 },
   storyTile: { width: 72, alignItems: 'center', gap: 6 },
   storyTileAvatar: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center', position: 'relative' },
   storyTileLabel: { maxWidth: 72, color: colors.secondary, fontSize: 10, textAlign: 'center' },
   storyAddBadge: { position: 'absolute', right: 0, bottom: 0, width: 21, height: 21, borderRadius: 11, borderWidth: 2, borderColor: colors.white, backgroundColor: colors.deep, alignItems: 'center', justifyContent: 'center' },
-  storyAddBadgeText: { color: colors.white, fontSize: 16, lineHeight: 18, fontWeight: '700' },
   discoverSearchBox: { marginHorizontal: 0, marginTop: 0, marginBottom: 8 },
   discoverPersonRow: { minHeight: 68, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 8, marginTop: 7, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
   discoverPersonIdentity: { flex: 1, flexDirection: 'row', alignItems: 'center' },
@@ -3843,8 +4376,19 @@ function createStyles() {
   profileInfoTitle: { color: colors.text, fontSize: 12, fontWeight: '800' },
   profileInfoSubtitle: { color: colors.secondary, fontSize: 11, marginTop: 3 },
   statusComposerContent: { flex: 1, padding: 20 },
+  imagePickerButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, marginBottom: 12 },
+  imagePickerButtonText: { color: colors.deep, fontSize: 13, fontWeight: '800' },
+  statusImagePreviewFrame: { height: 220, marginBottom: 12, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.pale, position: 'relative' },
+  statusImagePreview: { width: '100%', height: '100%' },
+  previewRemoveButton: { position: 'absolute', top: 8, right: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(16,42,67,0.78)', alignItems: 'center', justifyContent: 'center' },
+  previewRemoveText: { color: colors.white, fontSize: 22, lineHeight: 25 },
   statusComposerInput: { minHeight: 190, borderRadius: 18, padding: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, color: colors.text, fontSize: 17, lineHeight: 24, textAlignVertical: 'top' },
   statusCharacterCount: { color: colors.muted, fontSize: 11, textAlign: 'right', marginTop: 8 },
+  postComposerContent: { padding: 20, paddingBottom: 36 },
+  postPreviewRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  postPreviewFrame: { flex: 1, aspectRatio: 1, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.pale, position: 'relative' },
+  postPreviewImage: { width: '100%', height: '100%' },
+  postCaptionInput: { minHeight: 130, borderRadius: 14, padding: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, color: colors.text, fontSize: 15, lineHeight: 21, textAlignVertical: 'top' },
   storyViewerBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(16, 42, 67, 0.76)', padding: 20 },
   storyViewerCard: { width: '100%', maxWidth: 460, maxHeight: '85%', minHeight: 360, borderRadius: 26, backgroundColor: '#071526', padding: 22, justifyContent: 'space-between', overflow: 'hidden', borderWidth: 1, borderColor: '#17466A' },
   storyGlowBlue: { position: 'absolute', top: -85, right: -85, width: 220, height: 220, borderRadius: 110, backgroundColor: '#0EA5E9', opacity: 0.28 },
@@ -3862,6 +4406,7 @@ function createStyles() {
   storyArtworkEyebrow: { color: '#BAE6FD', fontSize: 10, fontWeight: '900', letterSpacing: 1.6 },
   storyViewerMessageScroll: { flexShrink: 1, maxHeight: 250, marginTop: 16 },
   storyViewerText: { color: colors.white, fontSize: 27, lineHeight: 36, fontWeight: '800', textAlign: 'left', paddingVertical: 8 },
+  storyViewerImage: { width: '100%', height: 320, maxHeight: '55%', marginTop: 18, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.08)' },
   storyViewerFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 18 },
   storyViewProfileText: { color: '#7DD3FC', fontSize: 12, fontWeight: '800' },
   publicProfileContent: { flexGrow: 1, alignItems: 'stretch', gap: 14, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 36, backgroundColor: colors.background },
@@ -3887,7 +4432,7 @@ function createStyles() {
   publicProfileGalleryIcon: { width: 54, height: 54, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 12, backgroundColor: colors.pale },
   publicProfileGalleryEmptyTitle: { color: colors.text, fontSize: 14, fontWeight: '800', textAlign: 'center' },
   publicProfileGalleryEmptyText: { maxWidth: 250, color: colors.secondary, fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 5 },
-  friendBadge: { alignSelf: 'flex-start', backgroundColor: '#E0F2FE', borderRadius: 14, paddingHorizontal: 13, paddingVertical: 7, marginTop: 16 },
+  friendBadge: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#E0F2FE', borderRadius: 14, paddingHorizontal: 13, paddingVertical: 7, marginTop: 16 },
   friendBadgeText: { color: colors.deep, fontSize: 12, fontWeight: '900' },
   followsYouLabel: { color: colors.secondary, fontSize: 12, fontWeight: '700', marginTop: 14 },
   profilePictureButton: { backgroundColor: colors.pale, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, marginTop: 8 },
@@ -3898,13 +4443,6 @@ function createStyles() {
   settingIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.pale, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   settingTitle: { color: colors.text, fontSize: 15, fontWeight: '800' },
   chevron: { color: colors.muted, fontSize: 26 },
-  connectComingSoonContent: { flex: 1, justifyContent: 'center', paddingHorizontal: 20, paddingBottom: 24 },
-  connectComingSoonCard: { alignItems: 'center', paddingHorizontal: 24, paddingVertical: 32, borderRadius: 24, backgroundColor: '#EFF8FF', borderWidth: 1, borderColor: '#BAE6FD' },
-  connectComingSoonIcon: { width: 76, height: 76, borderRadius: 24, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', marginBottom: 18 },
-  connectComingSoonBadge: { backgroundColor: colors.pale, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
-  connectComingSoonBadgeText: { color: colors.deep, fontSize: 10, fontWeight: '900', letterSpacing: 0.8 },
-  connectComingSoonTitle: { color: colors.text, fontSize: 24, fontWeight: '900', marginTop: 16 },
-  connectComingSoonDescription: { color: colors.secondary, fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 8 },
   settingsContent: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24 },
   settingsCard: { padding: 18, borderRadius: 18, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
   settingsRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },

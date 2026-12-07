@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { randomUUID } from 'node:crypto';
 import type { Express } from 'express';
 
@@ -77,6 +77,15 @@ export class ImageStorageService {
       }
       throw issue;
     }
+  }
+
+  async deleteSocialImage(imageUrl: string) {
+    const key = imageUrl.replace(/^\/api\/v1\/media\//, '');
+    if (!/^social\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(key)) {
+      throw new BadRequestException('The social image URL is invalid.');
+    }
+    const { client, bucket } = this.storage('social');
+    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
   }
 
   private contentTypeFromFilename(filename: string) {

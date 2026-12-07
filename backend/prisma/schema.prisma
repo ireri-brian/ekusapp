@@ -75,6 +75,10 @@ model User {
   followers       UserFollow[]         @relation("UserFollowers")
   statuses        StatusUpdate[]
   viewedStatuses  StatusView[]         @relation("StatusViewer")
+  socialPosts     SocialPost[]
+  socialPostLikes SocialPostLike[]
+  socialPostComments SocialPostComment[] @relation("SocialPostCommentAuthor")
+  socialPostViews SocialPostView[]
 }
 
 model UserProfile {
@@ -106,7 +110,8 @@ model UserFollow {
 model StatusUpdate {
   id        String   @id @default(uuid())
   authorId  String
-  text      String   @db.VarChar(500)
+  text      String?  @db.VarChar(500)
+  imageUrl  String?
   createdAt DateTime @default(now())
   expiresAt DateTime
   author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
@@ -114,6 +119,67 @@ model StatusUpdate {
 
   @@index([authorId, expiresAt])
   @@index([expiresAt])
+}
+
+model SocialPost {
+  id        String             @id @default(uuid())
+  authorId  String
+  caption   String?            @db.VarChar(2200)
+  createdAt DateTime           @default(now())
+  author    User               @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  images    SocialPostImage[]
+  likes     SocialPostLike[]
+  comments  SocialPostComment[]
+  views     SocialPostView[]
+
+  @@index([authorId, createdAt])
+  @@index([createdAt])
+}
+
+model SocialPostImage {
+  id       String     @id @default(uuid())
+  postId   String
+  imageUrl String
+  position Int
+  post     SocialPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, position])
+  @@index([postId])
+}
+
+model SocialPostLike {
+  postId    String
+  userId    String
+  createdAt DateTime   @default(now())
+  post      SocialPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+  @@index([userId, createdAt])
+}
+
+model SocialPostComment {
+  id        String     @id @default(uuid())
+  postId    String
+  authorId  String
+  text      String     @db.VarChar(1000)
+  createdAt DateTime   @default(now())
+  post      SocialPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author    User       @relation("SocialPostCommentAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([postId, createdAt])
+  @@index([authorId, createdAt])
+}
+
+model SocialPostView {
+  postId   String
+  viewerId String
+  viewedAt DateTime   @default(now())
+  post     SocialPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  viewer   User       @relation(fields: [viewerId], references: [id], onDelete: Cascade)
+
+  @@id([postId, viewerId])
+  @@index([viewerId, viewedAt])
 }
 
 model StatusView {

@@ -2,7 +2,7 @@
   "expo": {
     "name": "EKUSA",
     "slug": "ekusa",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/ekusa-app-icon.png",
     "splash": {
@@ -31,10 +31,12 @@
       ]
     ],
     "ios": {
+      "buildNumber": "2",
       "supportsTablet": true
     },
     "android": {
       "package": "org.ekusa.student",
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/ekusa-adaptive-icon.png",
