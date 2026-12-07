@@ -25,14 +25,16 @@ export type ChatAppearance = {
   customPalette: ChatColorPalette | null;
   wallpaperStyle: ChatWallpaperStyle;
   wallpaperUri: string | null;
+  wallpaperDim: number;
 };
 
 export const DEFAULT_CHAT_APPEARANCE: ChatAppearance = {
   bubbleStyle: 'rounded',
   theme: 'ocean',
   customPalette: null,
-  wallpaperStyle: 'wallpaper-01',
+  wallpaperStyle: 'wallpaper-15',
   wallpaperUri: null,
+  wallpaperDim: 0.45,
 };
 
 const WEB_DATABASE_NAME = 'ekusa-chat-appearance';
@@ -85,6 +87,13 @@ function isChatWallpaperStyle(value: unknown): value is ChatWallpaperStyle {
     || (typeof value === 'string' && /^wallpaper-(0[1-9]|1[0-5])$/.test(value));
 }
 
+function hasLegacyDefaultWallpaper(value: unknown): boolean {
+  return typeof value === 'object'
+    && value !== null
+    && 'wallpaperStyle' in value
+    && (value.wallpaperStyle === 'wallpaper-01' || value.wallpaperStyle === 'pastel');
+}
+
 function parseChatAppearance(value: unknown): ChatAppearance | null {
   if (typeof value !== 'object' || value === null) return null;
   const candidate = value as Partial<ChatAppearance>;
@@ -97,11 +106,15 @@ function parseChatAppearance(value: unknown): ChatAppearance | null {
       candidate.bubbleStyle !== 'square') ||
     (candidate.theme !== 'ocean' && candidate.theme !== 'sunset' && candidate.theme !== 'mint' && candidate.theme !== 'lavender') ||
     (candidate.wallpaperUri !== null && typeof candidate.wallpaperUri !== 'string') ||
+    (candidate.wallpaperDim !== undefined && (typeof candidate.wallpaperDim !== 'number' || !Number.isFinite(candidate.wallpaperDim) || candidate.wallpaperDim < 0 || candidate.wallpaperDim > 0.6)) ||
     (candidate.customPalette !== undefined && candidate.customPalette !== null && !isChatColorPalette(candidate.customPalette))
   ) return null;
 
-  const wallpaperStyle = candidate.wallpaperStyle ?? (candidate.wallpaperUri ? 'photo' : 'none');
-  if (!isChatWallpaperStyle(wallpaperStyle)) return null;
+  const savedWallpaperStyle = candidate.wallpaperStyle ?? (candidate.wallpaperUri ? 'photo' : 'none');
+  if (!isChatWallpaperStyle(savedWallpaperStyle)) return null;
+  const wallpaperStyle = savedWallpaperStyle === 'wallpaper-01' || savedWallpaperStyle === 'pastel'
+    ? 'wallpaper-15'
+    : savedWallpaperStyle;
   if (wallpaperStyle === 'photo' && !candidate.wallpaperUri) return null;
 
   return {
@@ -110,6 +123,7 @@ function parseChatAppearance(value: unknown): ChatAppearance | null {
     customPalette: candidate.customPalette ?? null,
     wallpaperStyle,
     wallpaperUri: candidate.wallpaperUri,
+    wallpaperDim: candidate.wallpaperDim ?? 0.45,
   };
 }
 
@@ -144,8 +158,13 @@ async function readWebAppearance(key: string): Promise<ChatAppearance | null> {
         resolve(null);
       } else {
         const appearance = parseChatAppearance(record.appearance);
-        if (appearance) resolve(appearance);
-        else reject(new Error('Saved chat appearance settings are invalid.'));
+        if (!appearance) {
+          reject(new Error('Saved chat appearance settings are invalid.'));
+        } else if (hasLegacyDefaultWallpaper(record.appearance)) {
+          void writeWebAppearance(key, appearance).then(() => resolve(appearance)).catch(reject);
+        } else {
+          resolve(appearance);
+        }
       }
     };
     request.onerror = () => reject(request.error || new Error('Unable to read chat appearance settings.'));
@@ -179,6 +198,9 @@ export async function readChatAppearance(userId: string, conversationId: string)
   }
   const appearance = parseChatAppearance(parsed);
   if (!appearance) throw new Error('Saved chat appearance settings are invalid.');
+  if (hasLegacyDefaultWallpaper(parsed)) {
+    await SecureStore.setItemAsync(nativeStorageKey(userId, conversationId), JSON.stringify(appearance));
+  }
   return appearance;
 }
 

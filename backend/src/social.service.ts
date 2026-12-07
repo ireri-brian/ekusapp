@@ -5,7 +5,7 @@ import { PrismaService } from './prisma.service';
 const publicUserSelect = {
   id: true,
   username: true,
-  profile: { select: { displayName: true, bio: true, avatarUrl: true, course: true, academicYear: true } },
+  profile: { select: { displayName: true, bio: true, instagramHandle: true, tiktokHandle: true, avatarUrl: true, course: true, academicYear: true } },
 } satisfies Prisma.UserSelect;
 
 @Injectable()

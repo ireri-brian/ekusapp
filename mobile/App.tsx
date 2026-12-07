@@ -7,6 +7,7 @@ import {
   Modal,
   Pressable,
   Platform,
+  Linking,
   SafeAreaView,
   ScrollView,
   StatusBar,
@@ -40,6 +41,7 @@ import { registerOfflineBackgroundSync, syncOfflineData } from './src/offline/sy
 const EKUSA_LOGO = Platform.OS === 'web'
   ? require('./assets/ekusa-logo.svg')
   : require('./assets/ekusa-logo.png');
+const CHAT_THEME_ICON = require('./assets/chat-theme-icon.png');
 const IconFontContext = createContext(false);
 const SettingsNavigationContext = createContext<() => void>(() => {});
 const MessagingSocketContext = createContext<{
@@ -47,6 +49,17 @@ const MessagingSocketContext = createContext<{
   error: string;
   presenceByUser: Record<string, PresenceState>;
 }>({ socket: null, error: '', presenceByUser: {} });
+type AppearanceSectionId = 'bubbleStyle' | 'chatTheme' | 'customColors' | 'wallpapers' | 'ownWallpaper' | 'wallpaperDimming';
+
+function openSocialProfile(platform: 'instagram' | 'tiktok', handle: string) {
+  const username = handle.replace(/^@/, '');
+  const url = platform === 'instagram'
+    ? `https://www.instagram.com/${encodeURIComponent(username)}/`
+    : `https://www.tiktok.com/@${encodeURIComponent(username)}`;
+  void Linking.openURL(url).catch(issue => {
+    console.error(`Unable to open ${platform} profile:`, issue);
+  });
+}
 
 const iconFallbacks: Record<string, string> = {
   'home-variant-outline': '⌂',
@@ -61,6 +74,8 @@ const iconFallbacks: Record<string, string> = {
   'image-plus-outline': '⊕',
   'emoticon-outline': '☺',
   send: '➤',
+  magnify: '⌕',
+  close: '×',
 };
 
 function AppIcon({
@@ -254,7 +269,6 @@ const chatWallpaperOptions: { id: ChatWallpaperStyle; label: string; source?: nu
   { id: 'wallpaper-13', label: 'Forest mountains', source: require('./assets/chat-wallpapers/wallpaper-13.png') },
   { id: 'wallpaper-14', label: 'Coastal road', source: require('./assets/chat-wallpapers/wallpaper-14.png') },
   { id: 'wallpaper-15', label: 'Tropical lake', source: require('./assets/chat-wallpapers/wallpaper-15.png') },
-  { id: 'pastel', label: 'Pastel sea life', source: require('./assets/chat-wallpapers/pastel-sea-life.png') },
   { id: 'doodle', label: 'EKUSA doodles', source: require('./assets/chat-wallpapers/ekusa-doodles.png') },
   { id: 'none', label: 'No wallpaper' },
 ];
@@ -744,6 +758,8 @@ type SocialUser = {
   profile: {
     displayName: string;
     bio?: string | null;
+    instagramHandle?: string | null;
+    tiktokHandle?: string | null;
     avatarUrl: string | null;
     course?: string | null;
     academicYear?: string | null;
@@ -873,6 +889,28 @@ function MemberProfileModal({
                 </Text>
               ) : null}
               {person.profile?.bio ? <Text style={styles.publicProfileBio}>{person.profile.bio}</Text> : null}
+              {person.profile?.instagramHandle || person.profile?.tiktokHandle ? (
+                <View style={styles.socialLinks}>
+                  {person.profile.instagramHandle ? (
+                    <Pressable
+                      accessibilityRole="link"
+                      onPress={() => openSocialProfile('instagram', person.profile!.instagramHandle!)}
+                      style={styles.socialLinkButton}
+                    >
+                      <Text style={styles.socialLinkText}>Instagram · @{person.profile.instagramHandle.replace(/^@/, '')}</Text>
+                    </Pressable>
+                  ) : null}
+                  {person.profile.tiktokHandle ? (
+                    <Pressable
+                      accessibilityRole="link"
+                      onPress={() => openSocialProfile('tiktok', person.profile!.tiktokHandle!)}
+                      style={styles.socialLinkButton}
+                    >
+                      <Text style={styles.socialLinkText}>TikTok · @{person.profile.tiktokHandle.replace(/^@/, '')}</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
             </View>
             {person.isFriend ? (
               <View style={styles.friendBadge}><Text style={styles.friendBadgeText}>✦ Friends</Text></View>
@@ -1025,6 +1063,119 @@ function MessageDeliveryStatus({ message, color }: { message: ThreadMessage; col
   );
 }
 
+function ProfileDetailsModal({
+  visible,
+  profile,
+  onClose,
+  onSaved,
+}: {
+  visible: boolean;
+  profile: UserProfile['profile'];
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [bio, setBio] = useState('');
+  const [instagramHandle, setInstagramHandle] = useState('');
+  const [tiktokHandle, setTiktokHandle] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!visible) return;
+    setBio(profile?.bio || '');
+    setInstagramHandle(profile?.instagramHandle || '');
+    setTiktokHandle(profile?.tiktokHandle || '');
+    setError('');
+  }, [visible, profile]);
+
+  async function saveProfileDetails() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api.request('/profiles/me', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          bio: bio.trim(),
+          instagramHandle: instagramHandle.trim().replace(/^@/, ''),
+          tiktokHandle: tiktokHandle.trim().replace(/^@/, ''),
+        }),
+      });
+      await onSaved();
+      onClose();
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Unable to save your profile details.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <SafeAreaView style={styles.modalScreen}>
+        <View style={styles.modalHeader}>
+          <Text style={styles.modalTitle}>Edit bio and links</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close profile editor" onPress={onClose} style={styles.modalClose}>
+            <Text style={styles.modalCloseText}>×</Text>
+          </Pressable>
+        </View>
+        <ScrollView contentContainerStyle={styles.profileEditorContent} keyboardShouldPersistTaps="handled">
+          <Text style={styles.profileEditorLabel}>Bio</Text>
+          <TextInput
+            accessibilityLabel="Bio"
+            editable={!busy}
+            maxLength={500}
+            multiline
+            onChangeText={setBio}
+            placeholder="Tell people a little about yourself"
+            placeholderTextColor={colors.muted}
+            style={[styles.profileEditorInput, styles.profileEditorBioInput]}
+            textAlignVertical="top"
+            value={bio}
+          />
+          <Text style={styles.profileEditorCount}>{bio.length}/500</Text>
+          <Text style={styles.profileEditorLabel}>Instagram username</Text>
+          <TextInput
+            accessibilityLabel="Instagram username"
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!busy}
+            maxLength={31}
+            onChangeText={setInstagramHandle}
+            placeholder="@username"
+            placeholderTextColor={colors.muted}
+            style={styles.profileEditorInput}
+            value={instagramHandle}
+          />
+          <Text style={styles.profileEditorHint}>Add your username, not the full link.</Text>
+          <Text style={styles.profileEditorLabel}>TikTok username</Text>
+          <TextInput
+            accessibilityLabel="TikTok username"
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!busy}
+            maxLength={31}
+            onChangeText={setTiktokHandle}
+            placeholder="@username"
+            placeholderTextColor={colors.muted}
+            style={styles.profileEditorInput}
+            value={tiktokHandle}
+          />
+          {error ? <Text accessibilityRole="alert" style={styles.inlineError}>{error}</Text> : null}
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={() => void saveProfileDetails()}
+            style={[styles.authSubmit, busy && styles.buttonDisabled]}
+          >
+            <Text style={styles.authSubmitText}>{busy ? 'Saving…' : 'Save profile'}</Text>
+          </Pressable>
+        </ScrollView>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
 function MessagesScreen({
   currentUserId,
   onUnreadCountChange,
@@ -1056,10 +1207,13 @@ function MessagesScreen({
   const [pickerError, setPickerError] = useState('');
   const [thread, setThread] = useState<{ id: string; person: ConversationPerson } | null>(null);
   const [threadMessages, setThreadMessages] = useState<ThreadMessage[]>([]);
+  const [threadSearchOpen, setThreadSearchOpen] = useState(false);
+  const [threadSearchQuery, setThreadSearchQuery] = useState('');
   const [threadText, setThreadText] = useState('');
   const [threadBusy, setThreadBusy] = useState(false);
   const [threadError, setThreadError] = useState('');
   const [threadSettingsOpen, setThreadSettingsOpen] = useState(false);
+  const [expandedAppearanceSections, setExpandedAppearanceSections] = useState<Set<AppearanceSectionId>>(() => new Set());
   const [threadAppearance, setThreadAppearance] = useState<ChatAppearance>(DEFAULT_CHAT_APPEARANCE);
   const [appearanceBusy, setAppearanceBusy] = useState(false);
   const [appearanceError, setAppearanceError] = useState('');
@@ -1267,6 +1421,8 @@ function MessagesScreen({
   async function openThread(person: ConversationPerson) {
     setStartingWith(person.id);
     setPickerError('');
+    setThreadSearchOpen(false);
+    setThreadSearchQuery('');
     try {
       const conversation = await api.request<{ id: string }>('/conversations', {
         method: 'POST',
@@ -1366,6 +1522,30 @@ function MessagesScreen({
     } finally {
       setAppearanceBusy(false);
     }
+  }
+
+  function toggleAppearanceSection(section: AppearanceSectionId) {
+    setExpandedAppearanceSections(current => {
+      const next = new Set(current);
+      if (next.has(section)) next.delete(section);
+      else next.add(section);
+      return next;
+    });
+  }
+
+  function renderAppearanceSectionHeader(section: AppearanceSectionId, title: string) {
+    const expanded = expandedAppearanceSections.has(section);
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        onPress={() => toggleAppearanceSection(section)}
+        style={styles.appearanceSectionHeader}
+      >
+        <Text style={styles.appearanceSectionTitle}>{title}</Text>
+        <AppIcon name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.secondary} />
+      </Pressable>
+    );
   }
 
   function updateColorDraft(key: keyof ChatColorPalette, value: string) {
@@ -1508,6 +1688,10 @@ function MessagesScreen({
   const activeWallpaperSource = threadAppearance.wallpaperStyle === 'photo'
     ? threadAppearance.wallpaperUri ? { uri: threadAppearance.wallpaperUri } : null
     : activeWallpaperOption?.source ?? null;
+  const normalizedThreadSearch = threadSearchQuery.trim().toLowerCase();
+  const visibleThreadMessages = [...threadMessages]
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .filter(message => !normalizedThreadSearch || message.text.toLowerCase().includes(normalizedThreadSearch));
   const renderColorControl = ({ key, label }: { key: keyof ChatColorPalette; label: string }) => (
     <View key={key} style={styles.chatColorField}>
       <Text style={styles.chatColorLabel}>{label}</Text>
@@ -1734,7 +1918,15 @@ function MessagesScreen({
           void openThread(person);
         }}
       />
-      <Modal visible={Boolean(thread)} animationType="slide" onRequestClose={() => setThread(null)}>
+      <Modal
+        visible={Boolean(thread)}
+        animationType="slide"
+        onRequestClose={() => {
+          setThread(null);
+          setThreadSearchOpen(false);
+          setThreadSearchQuery('');
+        }}
+      >
         <SafeAreaView style={styles.modalScreen}>
           <View style={styles.modalHeader}>
             <View style={styles.threadHeading}>
@@ -1755,10 +1947,10 @@ function MessagesScreen({
                 }}
                 style={styles.threadHeadingText}
               >
-                <Text style={styles.modalTitle}>{thread ? displayPerson(thread.person) : ''}</Text>
+                <Text style={[styles.modalTitle, styles.threadHeaderTitle]} numberOfLines={1}>{thread ? displayPerson(thread.person) : ''}</Text>
                 <View style={styles.threadPresence}>
-                  <View style={[styles.presenceDot, activeThreadPresence?.online && styles.presenceDotOnline]} />
-                  <Text style={[styles.modalSubtitle, activeThreadTyping && styles.typingPresenceText]}>
+                  <View style={[styles.presenceDot, styles.threadPresenceDot, activeThreadPresence?.online && styles.presenceDotOnline]} />
+                  <Text style={[styles.modalSubtitle, styles.threadPresenceText, activeThreadTyping && styles.threadTypingPresenceText]}>
                     {activeThreadTyping ? 'Typing…' : formatPresence(activeThreadPresence)}
                   </Text>
                 </View>
@@ -1767,27 +1959,87 @@ function MessagesScreen({
             <View style={styles.threadHeaderActions}>
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel={threadSearchOpen ? 'Close message search' : 'Search messages'}
+                accessibilityState={{ selected: threadSearchOpen }}
+                onPress={() => {
+                  const opening = !threadSearchOpen;
+                  setThreadSearchOpen(opening);
+                  if (opening) {
+                    setThreadSettingsOpen(false);
+                    setExpandedAppearanceSections(new Set());
+                  } else {
+                    setThreadSearchQuery('');
+                  }
+                }}
+                style={[styles.threadHeaderButton, threadSearchOpen && styles.threadHeaderButtonActive]}
+              >
+                <AppIcon name={threadSearchOpen ? 'close' : 'magnify'} size={threadSearchOpen ? 23 : 35} color={colors.deep} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
                 accessibilityLabel={threadSettingsOpen ? 'Close chat appearance settings' : 'Customize chat appearance'}
                 onPress={() => {
-                  setThreadSettingsOpen(open => !open);
+                  const opening = !threadSettingsOpen;
+                  setThreadSettingsOpen(opening);
+                  setExpandedAppearanceSections(new Set());
+                  if (opening) {
+                    setThreadSearchOpen(false);
+                    setThreadSearchQuery('');
+                  }
                   setAppearanceError('');
                 }}
-                style={styles.modalClose}
+                style={[styles.threadHeaderButton, threadSettingsOpen && styles.threadHeaderButtonActive]}
               >
-                <AppIcon name={threadSettingsOpen ? 'check' : 'palette-outline'} size={21} color={colors.deep} />
+                {threadSettingsOpen ? (
+                  <AppIcon name="check" size={21} color="#FFFFFF" />
+                ) : (
+                  <Image source={CHAT_THEME_ICON} style={styles.threadThemeIcon} resizeMode="contain" accessibilityElementsHidden importantForAccessibility="no" />
+                )}
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Close conversation" onPress={() => setThread(null)} style={styles.modalClose}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close conversation"
+                onPress={() => {
+                  setThread(null);
+                  setThreadSearchOpen(false);
+                  setThreadSearchQuery('');
+                }}
+                style={styles.threadHeaderButton}
+              >
                 <Text style={styles.modalCloseText}>×</Text>
               </Pressable>
             </View>
           </View>
+          {threadSearchOpen && !threadSettingsOpen ? (
+            <View style={styles.threadSearchBar}>
+              <AppIcon name="magnify" size={19} color="#7DD3FC" />
+              <TextInput
+                accessibilityLabel="Search messages"
+                value={threadSearchQuery}
+                onChangeText={setThreadSearchQuery}
+                placeholder="Search in this conversation"
+                placeholderTextColor="#CBD5E1"
+                autoCapitalize="none"
+                returnKeyType="search"
+                style={styles.threadSearchInput}
+              />
+              {normalizedThreadSearch ? (
+                <>
+                  <Text style={styles.threadSearchCount}>{visibleThreadMessages.length} found</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Clear message search" onPress={() => setThreadSearchQuery('')} style={styles.threadSearchClear}>
+                    <AppIcon name="close" size={16} color="#F8FAFC" />
+                  </Pressable>
+                </>
+              ) : null}
+            </View>
+          ) : null}
           {threadSettingsOpen ? (
             <ScrollView contentContainerStyle={styles.appearancePanel}>
               <Text style={styles.appearanceTitle}>Chat appearance</Text>
               <Text style={styles.appearanceDescription}>These choices apply only to this conversation and stay on this device.</Text>
               {appearanceError ? <Text accessibilityRole="alert" style={styles.inlineError}>{appearanceError}</Text> : null}
-              <Text style={styles.appearanceSectionTitle}>Bubble style</Text>
-              {bubbleStyles.map(option => (
+              {renderAppearanceSectionHeader('bubbleStyle', 'Bubble style')}
+              {expandedAppearanceSections.has('bubbleStyle') ? bubbleStyles.map(option => (
                 <Pressable
                   key={option.id}
                   accessibilityRole="button"
@@ -1803,98 +2055,140 @@ function MessagesScreen({
                   </View>
                   {threadAppearance.bubbleStyle === option.id ? <AppIcon name="check-circle" size={20} color={colors.deep} /> : null}
                 </Pressable>
-              ))}
-              <Text style={styles.appearanceSectionTitle}>Chat theme</Text>
-              <View style={styles.chatThemeGrid}>
-                {(Object.keys(chatThemes) as ChatTheme[]).map(theme => (
-                  <Pressable
-                    key={theme}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${chatThemes[theme].label} theme`}
-                    accessibilityState={{ selected: threadAppearance.theme === theme, disabled: appearanceBusy }}
-                    disabled={appearanceBusy}
-                    onPress={() => void updateThreadAppearance({ theme, customPalette: null })}
-                    style={[styles.chatThemeOption, threadAppearance.theme === theme && !threadAppearance.customPalette && styles.appearanceOptionSelected]}
-                  >
-                    <View style={styles.chatThemeSwatches}>
-                      <View style={[styles.chatThemeSwatch, { backgroundColor: chatThemes[theme].colors.outgoing }]} />
-                      <View style={[styles.chatThemeSwatch, styles.chatThemeIncomingSwatch, { backgroundColor: chatThemes[theme].colors.incoming }]} />
-                    </View>
-                    <Text style={styles.appearanceOptionTitle}>{chatThemes[theme].label}</Text>
-                    {threadAppearance.theme === theme && !threadAppearance.customPalette ? <AppIcon name="check-circle" size={17} color={colors.deep} /> : null}
-                  </Pressable>
-                ))}
-              </View>
-              <Text style={styles.appearanceSectionTitle}>Custom colors</Text>
-              <Text style={styles.appearanceDescription}>Tap a color setting to choose a new shade from the palette.</Text>
-              <View style={styles.chatColorGrid}>
-                {chatColorControls.filter(control => control.key === 'canvas').map(renderColorControl)}
-              </View>
-              <Text style={styles.chatColorGroupTitle}>Your messages</Text>
-              <View style={styles.chatColorGrid}>
-                {chatColorControls.filter(control => control.key.startsWith('outgoing')).map(renderColorControl)}
-              </View>
-              <Text style={styles.chatColorGroupTitle}>Their messages</Text>
-              <View style={styles.chatColorGrid}>
-                {chatColorControls.filter(control => control.key.startsWith('incoming')).map(renderColorControl)}
-              </View>
-              <View style={styles.chatPaletteActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={appearanceBusy}
-                  onPress={resetCustomPalette}
-                  style={[styles.chatPaletteReset, appearanceBusy && styles.buttonDisabled]}
-                >
-                  <Text style={styles.chatPaletteResetText}>Reset to preset</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={appearanceBusy}
-                  onPress={() => void applyCustomPalette()}
-                  style={[styles.chatPaletteApply, appearanceBusy && styles.buttonDisabled]}
-                >
-                  <Text style={styles.chatPaletteApplyText}>{appearanceBusy ? 'Saving…' : 'Apply colors'}</Text>
-                </Pressable>
-              </View>
-              <Text style={styles.appearanceSectionTitle}>Default wallpapers</Text>
-              <Text style={styles.appearanceDescription}>Choose a built-in wallpaper for this chat, or turn the wallpaper off.</Text>
-              <View style={styles.wallpaperGrid}>
-                {chatWallpaperOptions.map(option => (
-                  <Pressable
-                    key={option.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: threadAppearance.wallpaperStyle === option.id, disabled: appearanceBusy }}
-                    disabled={appearanceBusy}
-                    onPress={() => void updateThreadWallpaperStyle(option.id)}
-                    style={[styles.wallpaperOption, threadAppearance.wallpaperStyle === option.id && styles.appearanceOptionSelected]}
-                  >
-                    {option.source ? (
-                      <Image source={option.source} style={styles.wallpaperPreview} resizeMode="cover" />
-                    ) : (
-                      <View style={styles.noWallpaperPreview}>
-                        <AppIcon name="image-off-outline" size={24} color={colors.muted} />
+              )) : null}
+              {renderAppearanceSectionHeader('chatTheme', 'Chat theme')}
+              {expandedAppearanceSections.has('chatTheme') ? (
+                <View style={styles.chatThemeGrid}>
+                  {(Object.keys(chatThemes) as ChatTheme[]).map(theme => (
+                    <Pressable
+                      key={theme}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${chatThemes[theme].label} theme`}
+                      accessibilityState={{ selected: threadAppearance.theme === theme, disabled: appearanceBusy }}
+                      disabled={appearanceBusy}
+                      onPress={() => void updateThreadAppearance({ theme, customPalette: null })}
+                      style={[styles.chatThemeOption, threadAppearance.theme === theme && !threadAppearance.customPalette && styles.appearanceOptionSelected]}
+                    >
+                      <View style={styles.chatThemeSwatches}>
+                        <View style={[styles.chatThemeSwatch, { backgroundColor: chatThemes[theme].colors.outgoing }]} />
+                        <View style={[styles.chatThemeSwatch, styles.chatThemeIncomingSwatch, { backgroundColor: chatThemes[theme].colors.incoming }]} />
                       </View>
-                    )}
-                    <View style={styles.wallpaperOptionFooter}>
-                      <Text style={styles.appearanceOptionTitle}>{option.label}</Text>
-                      {threadAppearance.wallpaperStyle === option.id ? <AppIcon name="check-circle" size={18} color={colors.deep} /> : null}
-                    </View>
-                  </Pressable>
-                ))}
-              </View>
-              <Text style={styles.appearanceSectionTitle}>Your own wallpaper</Text>
-              <Text style={styles.appearanceDescription}>Optional. A selected photo is saved in this app on your device and is not uploaded.</Text>
-              <View style={styles.wallpaperActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={appearanceBusy}
-                  onPress={() => void chooseThreadWallpaper()}
-                  style={[styles.wallpaperButton, appearanceBusy && styles.buttonDisabled]}
-                >
-                  <AppIcon name="image-plus-outline" size={19} color={colors.deep} />
-                  <Text style={styles.wallpaperButtonText}>{appearanceBusy ? 'Saving…' : threadAppearance.wallpaperStyle === 'photo' ? 'Change photo' : 'Choose photo'}</Text>
-                </Pressable>
-              </View>
+                      <Text style={styles.appearanceOptionTitle}>{chatThemes[theme].label}</Text>
+                      {threadAppearance.theme === theme && !threadAppearance.customPalette ? <AppIcon name="check-circle" size={17} color={colors.deep} /> : null}
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+              {renderAppearanceSectionHeader('customColors', 'Custom colors')}
+              {expandedAppearanceSections.has('customColors') ? (
+                <>
+                  <Text style={styles.appearanceDescription}>Tap a color setting to choose a new shade from the palette.</Text>
+                  <View style={styles.chatColorGrid}>
+                    {chatColorControls.filter(control => control.key === 'canvas').map(renderColorControl)}
+                  </View>
+                  <Text style={styles.chatColorGroupTitle}>Your messages</Text>
+                  <View style={styles.chatColorGrid}>
+                    {chatColorControls.filter(control => control.key.startsWith('outgoing')).map(renderColorControl)}
+                  </View>
+                  <Text style={styles.chatColorGroupTitle}>Their messages</Text>
+                  <View style={styles.chatColorGrid}>
+                    {chatColorControls.filter(control => control.key.startsWith('incoming')).map(renderColorControl)}
+                  </View>
+                  <View style={styles.chatPaletteActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={appearanceBusy}
+                      onPress={resetCustomPalette}
+                      style={[styles.chatPaletteReset, appearanceBusy && styles.buttonDisabled]}
+                    >
+                      <Text style={styles.chatPaletteResetText}>Reset to preset</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={appearanceBusy}
+                      onPress={() => void applyCustomPalette()}
+                      style={[styles.chatPaletteApply, appearanceBusy && styles.buttonDisabled]}
+                    >
+                      <Text style={styles.chatPaletteApplyText}>{appearanceBusy ? 'Saving…' : 'Apply colors'}</Text>
+                    </Pressable>
+                  </View>
+                </>
+              ) : null}
+              {renderAppearanceSectionHeader('wallpapers', 'Default wallpapers')}
+              {expandedAppearanceSections.has('wallpapers') ? (
+                <>
+                  <Text style={styles.appearanceDescription}>Choose a built-in wallpaper for this chat, or turn the wallpaper off.</Text>
+                  <View style={styles.wallpaperGrid}>
+                    {chatWallpaperOptions.map(option => (
+                      <Pressable
+                        key={option.id}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: threadAppearance.wallpaperStyle === option.id, disabled: appearanceBusy }}
+                        disabled={appearanceBusy}
+                        onPress={() => void updateThreadWallpaperStyle(option.id)}
+                        style={[styles.wallpaperOption, threadAppearance.wallpaperStyle === option.id && styles.appearanceOptionSelected]}
+                      >
+                        {option.source ? (
+                          <Image source={option.source} style={styles.wallpaperPreview} resizeMode="cover" />
+                        ) : (
+                          <View style={styles.noWallpaperPreview}>
+                            <AppIcon name="image-off-outline" size={24} color={colors.muted} />
+                          </View>
+                        )}
+                        <View style={styles.wallpaperOptionFooter}>
+                          <Text style={styles.appearanceOptionTitle}>{option.label}</Text>
+                          {threadAppearance.wallpaperStyle === option.id ? <AppIcon name="check-circle" size={18} color={colors.deep} /> : null}
+                        </View>
+                      </Pressable>
+                    ))}
+                  </View>
+                </>
+              ) : null}
+              {renderAppearanceSectionHeader('ownWallpaper', 'Your own wallpaper')}
+              {expandedAppearanceSections.has('ownWallpaper') ? (
+                <>
+                  <Text style={styles.appearanceDescription}>Optional. A selected photo is saved in this app on your device and is not uploaded.</Text>
+                  <View style={styles.wallpaperActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={appearanceBusy}
+                      onPress={() => void chooseThreadWallpaper()}
+                      style={[styles.wallpaperButton, appearanceBusy && styles.buttonDisabled]}
+                    >
+                      <AppIcon name="image-plus-outline" size={19} color={colors.deep} />
+                      <Text style={styles.wallpaperButtonText}>{appearanceBusy ? 'Saving…' : threadAppearance.wallpaperStyle === 'photo' ? 'Change photo' : 'Choose photo'}</Text>
+                    </Pressable>
+                  </View>
+                </>
+              ) : null}
+              {threadAppearance.wallpaperStyle !== 'none' ? (
+                <>
+                  {renderAppearanceSectionHeader('wallpaperDimming', 'Wallpaper dimming')}
+                  {expandedAppearanceSections.has('wallpaperDimming') ? (
+                    <>
+                      <Text style={styles.appearanceDescription}>Keep the wallpaper vivid, or darken it to make messages stand out.</Text>
+                      <View style={styles.wallpaperDimmerOptions}>
+                        {[0, 0.15, 0.3, 0.45, 0.6].map(amount => {
+                          const percentage = Math.round(amount * 100);
+                          return (
+                            <Pressable
+                              key={amount}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Wallpaper dimming ${percentage} percent`}
+                              accessibilityState={{ selected: threadAppearance.wallpaperDim === amount, disabled: appearanceBusy }}
+                              disabled={appearanceBusy}
+                              onPress={() => void updateThreadAppearance({ wallpaperDim: amount })}
+                              style={[styles.wallpaperDimmerOption, threadAppearance.wallpaperDim === amount && styles.appearanceOptionSelected]}
+                            >
+                              <Text style={styles.wallpaperDimmerOptionText}>{percentage}%</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </>
+                  ) : null}
+                </>
+              ) : null}
             </ScrollView>
           ) : (
             <>
@@ -1904,65 +2198,75 @@ function MessagesScreen({
                 {activeWallpaperSource ? (
                   <Image source={activeWallpaperSource} style={[StyleSheet.absoluteFill, styles.threadWallpaperImage]} resizeMode="cover" />
                 ) : null}
-                {activeWallpaperSource ? <View pointerEvents="none" style={styles.wallpaperScrim} /> : null}
-                <ScrollView contentContainerStyle={styles.threadMessages}>
-                  {threadMessages.length ? [...threadMessages].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(message => {
-                    const mine = message.senderId === currentUserId;
-                    return (
-                      <View
-                        key={message.id}
-                        style={[
-                          styles.messageBubble,
-                          bubbleShapeFor(threadAppearance.bubbleStyle, mine),
-                          mine
-                            ? { alignSelf: 'flex-end', backgroundColor: activeChatTheme.outgoing, borderWidth: 1, borderColor: activeChatTheme.outgoingBorder }
-                            : { alignSelf: 'flex-start', backgroundColor: activeChatTheme.incoming, borderWidth: 1, borderColor: activeChatTheme.incomingBorder },
-                        ]}
-                      >
-                        <Text style={[styles.messageText, { color: mine ? activeChatTheme.outgoingText : activeChatTheme.incomingText }]}>{message.text}</Text>
-                        <View style={styles.messageMeta}>
-                          <Text style={[styles.messageTime, { color: mine ? activeChatTheme.outgoingMeta : activeChatTheme.incomingMeta }]}>
-                            {new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-                          </Text>
-                          {mine ? <MessageDeliveryStatus message={message} color={activeChatTheme.outgoingMeta} /> : null}
-                        </View>
-                      </View>
-                    );
-                  }) : (
-                    <View style={styles.emptyState}>
-                      <Text style={styles.emptyTitle}>Say hello</Text>
-                      <Text style={styles.emptySubtitle}>Your conversation starts with your first message.</Text>
-                    </View>
-                  )}
-                </ScrollView>
-              </View>
-              <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-                <View style={styles.threadComposerDock}>
-                  <View style={styles.threadComposerPill}>
-                    <AppIcon name="emoticon-outline" size={23} color="#C6D0D5" accessibilityElementsHidden importantForAccessibility="no" />
-                    <TextInput
-                      value={threadText}
-                      onChangeText={updateThreadText}
-                      placeholder="Write a message…"
-                      placeholderTextColor="#AAB6BA"
-                      style={styles.threadComposerInput}
-                      multiline
-                      maxLength={4000}
-                    />
-                  </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Send message"
-                    disabled={threadBusy || !threadText.trim()}
-                    onPress={() => void sendThreadMessage()}
-                    style={[styles.threadSendButton, (threadBusy || !threadText.trim()) && styles.threadSendButtonDisabled]}
+                {activeWallpaperSource && threadAppearance.wallpaperDim > 0 ? (
+                  <View pointerEvents="none" style={[styles.wallpaperDimmerOverlay, { backgroundColor: `rgba(0,0,0,${threadAppearance.wallpaperDim})` }]} />
+                ) : null}
+                <KeyboardAvoidingView style={styles.threadContent} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+                  <ScrollView
+                    style={styles.threadMessageList}
+                    contentContainerStyle={[styles.threadMessages, normalizedThreadSearch && styles.threadSearchResults]}
                   >
-                    {threadBusy
-                      ? <ActivityIndicator color="#172126" />
-                      : <AppIcon name="send" size={23} color="#172126" />}
-                  </Pressable>
-                </View>
-              </KeyboardAvoidingView>
+                    {visibleThreadMessages.length ? visibleThreadMessages.map(message => {
+                      const mine = message.senderId === currentUserId;
+                      return (
+                        <View
+                          key={message.id}
+                          style={[
+                            styles.messageBubble,
+                            bubbleShapeFor(threadAppearance.bubbleStyle, mine),
+                            mine
+                              ? { alignSelf: 'flex-end', backgroundColor: activeChatTheme.outgoing, borderWidth: 1, borderColor: activeChatTheme.outgoingBorder }
+                              : { alignSelf: 'flex-start', backgroundColor: activeChatTheme.incoming, borderWidth: 1, borderColor: activeChatTheme.incomingBorder },
+                          ]}
+                        >
+                          <Text style={[styles.messageText, { color: mine ? activeChatTheme.outgoingText : activeChatTheme.incomingText }]}>{message.text}</Text>
+                          <View style={styles.messageMeta}>
+                            <Text style={[styles.messageTime, { color: mine ? activeChatTheme.outgoingMeta : activeChatTheme.incomingMeta }]}>
+                              {new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                            </Text>
+                            {mine ? <MessageDeliveryStatus message={message} color={activeChatTheme.outgoingMeta} /> : null}
+                          </View>
+                        </View>
+                      );
+                    }) : normalizedThreadSearch ? (
+                      <View style={styles.emptyState}>
+                        <Text style={styles.emptyTitle}>No matching messages</Text>
+                        <Text style={styles.emptySubtitle}>Try another word or phrase.</Text>
+                      </View>
+                    ) : (
+                      <View style={styles.emptyState}>
+                        <Text style={styles.emptyTitle}>Say hello</Text>
+                        <Text style={styles.emptySubtitle}>Your conversation starts with your first message.</Text>
+                      </View>
+                    )}
+                  </ScrollView>
+                  <View style={styles.threadComposerDock}>
+                    <View style={styles.threadComposerPill}>
+                      <AppIcon name="emoticon-outline" size={23} color="#C6D0D5" accessibilityElementsHidden importantForAccessibility="no" />
+                      <TextInput
+                        value={threadText}
+                        onChangeText={updateThreadText}
+                        placeholder="Write a message…"
+                        placeholderTextColor="#AAB6BA"
+                        style={styles.threadComposerInput}
+                        multiline
+                        maxLength={4000}
+                      />
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Send message"
+                      disabled={threadBusy || !threadText.trim()}
+                      onPress={() => void sendThreadMessage()}
+                      style={[styles.threadSendButton, (threadBusy || !threadText.trim()) && styles.threadSendButtonDisabled]}
+                    >
+                      {threadBusy
+                        ? <ActivityIndicator color="#FFFFFF" />
+                        : <AppIcon name="send" size={23} color="#FFFFFF" />}
+                    </Pressable>
+                  </View>
+                </KeyboardAvoidingView>
+              </View>
             </>
           )}
         </SafeAreaView>
@@ -2435,6 +2739,7 @@ function ProfileScreen({
   const { logout, reloadProfile } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [profileEditorOpen, setProfileEditorOpen] = useState(false);
   const [socialSummary, setSocialSummary] = useState<SocialSummary>({ followerCount: 0, followingCount: 0 });
   const [stories, setStories] = useState<SocialStatus[]>([]);
   const [discoverUsers, setDiscoverUsers] = useState<SocialUser[]>([]);
@@ -2675,9 +2980,26 @@ function ProfileScreen({
           <Text style={styles.profileIdentityName}>{displayName}</Text>
           <Text style={styles.profileIdentityMeta}>{course} · @{profile.username}</Text>
           {profile.profile?.bio ? <Text style={styles.profileIdentityBio}>{profile.profile.bio}</Text> : null}
+          {profile.profile?.instagramHandle || profile.profile?.tiktokHandle ? (
+            <View style={styles.socialLinks}>
+              {profile.profile.instagramHandle ? (
+                <Pressable accessibilityRole="link" onPress={() => openSocialProfile('instagram', profile.profile!.instagramHandle!)} style={styles.socialLinkButton}>
+                  <Text style={styles.socialLinkText}>Instagram · @{profile.profile.instagramHandle.replace(/^@/, '')}</Text>
+                </Pressable>
+              ) : null}
+              {profile.profile.tiktokHandle ? (
+                <Pressable accessibilityRole="link" onPress={() => openSocialProfile('tiktok', profile.profile!.tiktokHandle!)} style={styles.socialLinkButton}>
+                  <Text style={styles.socialLinkText}>TikTok · @{profile.profile.tiktokHandle.replace(/^@/, '')}</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
           <Text style={styles.profileIdentityMeta}>{profile.email}</Text>
         </View>
 
+        <Pressable accessibilityRole="button" onPress={() => setProfileEditorOpen(true)} style={styles.editProfileDetailsButton}>
+          <Text style={styles.editProfileDetailsText}>Edit bio and social links</Text>
+        </Pressable>
         <View style={styles.profileActionsRow}>
           <Pressable accessibilityRole="button" disabled={busy} onPress={() => void changeProfilePicture()} style={styles.profileActionButton}>
             <Text style={styles.profileActionButtonText}>{busy ? 'Please wait…' : 'Edit profile photo'}</Text>
@@ -2877,6 +3199,12 @@ function ProfileScreen({
           void loadDiscover(discoverSearch);
           if (networkOpen) void showNetwork(networkKind);
         }}
+      />
+      <ProfileDetailsModal
+        visible={profileEditorOpen}
+        profile={profile.profile}
+        onClose={() => setProfileEditorOpen(false)}
+        onSaved={reloadProfile}
       />
     </>
   );
@@ -3322,22 +3650,36 @@ function createStyles() {
   newConversationIcon: { color: colors.white, fontSize: 24, fontWeight: '500', lineHeight: 28 },
   newConversationLabel: { color: colors.white, fontSize: 13, fontWeight: '800' },
   modalScreen: { flex: 1, backgroundColor: colors.background },
-  modalHeader: { minHeight: 76, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: colors.border },
-  threadHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  modalHeader: { minHeight: 76, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, backgroundColor: '#1E293B', borderBottomWidth: 1, borderBottomColor: '#334155', shadowColor: '#0F172A', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
+  threadHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  threadHeaderButton: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
+  threadHeaderButtonActive: { opacity: 0.72 },
+  threadThemeIcon: { width: 34, height: 34, borderRadius: 7, backgroundColor: colors.white },
+  threadSearchBar: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 9, marginHorizontal: 16, marginTop: 10, marginBottom: 8, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: '#475569', backgroundColor: '#334155' },
+  threadSearchInput: { flex: 1, minWidth: 0, minHeight: 42, color: '#F8FAFC', paddingVertical: 8, fontSize: 14 },
+  threadSearchCount: { color: '#CBD5E1', fontSize: 11, fontWeight: '700' },
+  threadSearchClear: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#475569' },
   modalTitle: { color: colors.text, fontSize: 19, fontWeight: '900' },
+  threadHeaderTitle: { color: colors.white },
   modalSubtitle: { color: colors.secondary, fontSize: 12, marginTop: 4 },
   threadPresence: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  threadPresenceDot: { backgroundColor: '#94A3B8' },
+  threadPresenceText: { color: '#CBD5E1' },
+  threadTypingPresenceText: { color: '#7DD3FC', fontWeight: '800' },
   presenceDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.muted },
   presenceDotOnline: { backgroundColor: '#22C55E' },
   typingPresenceText: { color: colors.deep, fontWeight: '800' },
   modalClose: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
   modalCloseText: { color: colors.secondary, fontSize: 28, lineHeight: 32 },
   threadHeading: { flexDirection: 'row', alignItems: 'center', flex: 1 },
-  threadHeadingText: { marginLeft: 12 },
-  threadCanvas: { flex: 1, overflow: 'hidden' },
-  threadWallpaperImage: { opacity: 0.84 },
-  wallpaperScrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(255,255,255,0.28)' },
+  threadHeadingText: { flex: 1, minWidth: 0, marginLeft: 12 },
+  threadCanvas: { flex: 1, overflow: 'hidden', position: 'relative' },
+  threadWallpaperImage: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, width: '100%', height: '100%' },
+  wallpaperDimmerOverlay: { ...StyleSheet.absoluteFill, backgroundColor: '#000000' },
+  threadContent: { flex: 1 },
+  threadMessageList: { flex: 1 },
   threadMessages: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 16, paddingVertical: 18, gap: 10 },
+  threadSearchResults: { justifyContent: 'flex-start' },
   messageBubble: { maxWidth: '84%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
   messageText: { color: colors.text, fontSize: 14, lineHeight: 20 },
   messageTextMine: { color: colors.white },
@@ -3346,10 +3688,10 @@ function createStyles() {
   messageStatus: { minWidth: 12, minHeight: 14, alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: '800', letterSpacing: -2 },
   messageTimeMine: { color: '#D8F1FF' },
   messageComposer: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.border },
-  threadComposerDock: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 14, marginTop: 8, marginBottom: 12 },
-  threadComposerPill: { minHeight: 58, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, paddingRight: 14, borderRadius: 30, backgroundColor: '#1F292E', elevation: 5, shadowColor: '#102A43', shadowOpacity: 0.22, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
-  threadComposerInput: { flex: 1, minHeight: 48, maxHeight: 120, color: colors.white, paddingVertical: 12, fontSize: 16 },
-  threadSendButton: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FDE047', elevation: 5, shadowColor: '#102A43', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+  threadComposerDock: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 14, marginTop: 8, marginBottom: 12, backgroundColor: 'transparent' },
+  threadComposerPill: { minHeight: 58, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, paddingRight: 14, borderRadius: 30, backgroundColor: '#000000' },
+  threadComposerInput: { flex: 1, minHeight: 48, maxHeight: 120, color: '#FFFFFF', paddingVertical: 12, fontSize: 16, textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
+  threadSendButton: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: '#000000' },
   threadSendButtonDisabled: { opacity: 0.78 },
   composerInput: { flex: 1, minHeight: 46, maxHeight: 120, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12, color: colors.text, fontSize: 14 },
   sendButton: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.deep },
@@ -3357,7 +3699,8 @@ function createStyles() {
   appearancePanel: { padding: 20, paddingBottom: 36 },
   appearanceTitle: { color: colors.text, fontSize: 22, fontWeight: '900' },
   appearanceDescription: { color: colors.secondary, fontSize: 13, lineHeight: 19, marginTop: 6 },
-  appearanceSectionTitle: { color: colors.text, fontSize: 15, fontWeight: '800', marginTop: 24, marginBottom: 10 },
+  appearanceSectionHeader: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
+  appearanceSectionTitle: { color: colors.text, fontSize: 15, fontWeight: '800' },
   bubbleStyleOption: { minHeight: 70, flexDirection: 'row', alignItems: 'center', padding: 12, marginBottom: 8, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
   bubbleStylePreview: { width: 42, height: 28, marginRight: 12 },
   appearanceOptionSelected: { borderColor: colors.deep, backgroundColor: '#F0F9FF' },
@@ -3386,6 +3729,9 @@ function createStyles() {
   chatPaletteApply: { minHeight: 44, flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.deep },
   chatPaletteApplyText: { color: colors.white, fontSize: 12, fontWeight: '800' },
   wallpaperActions: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 12 },
+  wallpaperDimmerOptions: { flexDirection: 'row', gap: 8 },
+  wallpaperDimmerOption: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
+  wallpaperDimmerOptionText: { color: colors.deep, fontSize: 13, fontWeight: '800' },
   wallpaperButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.pale, borderRadius: 13, paddingHorizontal: 15 },
   wallpaperButtonText: { color: colors.deep, fontSize: 13, fontWeight: '800' },
   wallpaperGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -3432,6 +3778,17 @@ function createStyles() {
   profileIdentityName: { color: colors.text, fontSize: 15, fontWeight: '900' },
   profileIdentityMeta: { color: colors.secondary, fontSize: 12, marginTop: 3 },
   profileIdentityBio: { color: colors.text, fontSize: 13, lineHeight: 19, marginTop: 5 },
+  socialLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  socialLinkButton: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 16, backgroundColor: colors.pale },
+  socialLinkText: { color: colors.deep, fontSize: 12, fontWeight: '800' },
+  editProfileDetailsButton: { minHeight: 42, justifyContent: 'center', alignItems: 'center', marginTop: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
+  editProfileDetailsText: { color: colors.deep, fontSize: 13, fontWeight: '800' },
+  profileEditorContent: { padding: 20, paddingBottom: 36 },
+  profileEditorLabel: { color: colors.text, fontSize: 14, fontWeight: '800', marginTop: 16, marginBottom: 7 },
+  profileEditorInput: { minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.white, color: colors.text, paddingHorizontal: 13, fontSize: 14 },
+  profileEditorBioInput: { minHeight: 130, paddingVertical: 12 },
+  profileEditorCount: { color: colors.muted, fontSize: 11, textAlign: 'right', marginTop: 5 },
+  profileEditorHint: { color: colors.muted, fontSize: 11, marginTop: 5 },
   profileActionsRow: { flexDirection: 'row', gap: 8, marginTop: 15 },
   profileActionButton: { flex: 1, height: 40, borderRadius: 11, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   profileActionButtonText: { color: colors.text, fontSize: 12, fontWeight: '800' },

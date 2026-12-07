@@ -82,6 +82,8 @@ model UserProfile {
   userId      String   @unique
   displayName String
   bio         String?
+  instagramHandle String?
+  tiktokHandle String?
   course      String?
   academicYear String?
   avatarUrl   String?
