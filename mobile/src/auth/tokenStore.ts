@@ -3,37 +3,67 @@ import * as SecureStore from 'expo-secure-store';
 import type { AuthSession } from './types';
 
 const SESSION_KEY = 'ekusa.auth.session.v1';
-let webSession: AuthSession | null = null;
+
+function isAuthSession(value: unknown): value is AuthSession {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'accessToken' in value &&
+    'refreshToken' in value &&
+    'tokenType' in value &&
+    'expiresIn' in value &&
+    'membershipStatus' in value &&
+    'roles' in value &&
+    typeof value.accessToken === 'string' &&
+    typeof value.refreshToken === 'string' &&
+    value.tokenType === 'Bearer' &&
+    typeof value.expiresIn === 'number' &&
+    value.expiresIn > 0 &&
+    ['PENDING', 'VERIFIED', 'SUSPENDED'].includes(String(value.membershipStatus)) &&
+    Array.isArray(value.roles) &&
+    value.roles.every(role => typeof role === 'string')
+  );
+}
+
+function getWebStorage(): Storage {
+  if (typeof globalThis.localStorage === 'undefined') {
+    throw new Error('Persistent browser storage is unavailable. Please enable storage and try again.');
+  }
+  return globalThis.localStorage;
+}
+
+async function removeStoredSession(): Promise<void> {
+  if (Platform.OS === 'web') {
+    getWebStorage().removeItem(SESSION_KEY);
+    return;
+  }
+  await SecureStore.deleteItemAsync(SESSION_KEY);
+}
 
 export async function readSession(): Promise<AuthSession | null> {
-  if (Platform.OS === 'web') return webSession;
-  const stored = await SecureStore.getItemAsync(SESSION_KEY);
+  const stored = Platform.OS === 'web'
+    ? getWebStorage().getItem(SESSION_KEY)
+    : await SecureStore.getItemAsync(SESSION_KEY);
   if (!stored) return null;
 
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(stored);
-    if (
-      typeof parsed === 'object' &&
-      parsed !== null &&
-      'accessToken' in parsed &&
-      'refreshToken' in parsed &&
-      typeof parsed.accessToken === 'string' &&
-      typeof parsed.refreshToken === 'string'
-    ) {
-      return parsed as AuthSession;
-    }
+    parsed = JSON.parse(stored);
   } catch {
-    await SecureStore.deleteItemAsync(SESSION_KEY);
+    await removeStoredSession();
     throw new Error('Stored sign-in data was invalid and has been cleared. Please sign in again.');
   }
 
-  await SecureStore.deleteItemAsync(SESSION_KEY);
-  throw new Error('Stored sign-in data was invalid and has been cleared. Please sign in again.');
+  if (!isAuthSession(parsed)) {
+    await removeStoredSession();
+    throw new Error('Stored sign-in data was invalid and has been cleared. Please sign in again.');
+  }
+  return parsed;
 }
 
 export async function writeSession(session: AuthSession): Promise<void> {
   if (Platform.OS === 'web') {
-    webSession = session;
+    getWebStorage().setItem(SESSION_KEY, JSON.stringify(session));
     return;
   }
   await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(session));
@@ -41,7 +71,7 @@ export async function writeSession(session: AuthSession): Promise<void> {
 
 export async function clearSession(): Promise<void> {
   if (Platform.OS === 'web') {
-    webSession = null;
+    getWebStorage().removeItem(SESSION_KEY);
     return;
   }
   await SecureStore.deleteItemAsync(SESSION_KEY);

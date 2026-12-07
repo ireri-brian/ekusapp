@@ -1,4 +1,4 @@
-import { ConnectedSocket, MessageBody, OnGatewayInit, SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
+import { ConnectedSocket, MessageBody, OnGatewayDisconnect, OnGatewayInit, SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { verify } from 'jsonwebtoken';
 import { Server, Socket } from 'socket.io';
 import { EkusaService } from './ekusa.service';
@@ -7,10 +7,25 @@ import { PrismaService } from './prisma.service';
 type SocketPayload = { conversationId: string; text: string };
 type ReadPayload = { messageId: string };
 
-@WebSocketGateway({ cors: { origin: process.env.CORS_ORIGIN?.split(',') || [], credentials: true } })
-export class MessagingGateway implements OnGatewayInit {
+function socketCorsOrigins() {
+  const origins = new Set((process.env.CORS_ORIGIN || '').split(',').map(origin => origin.trim()).filter(Boolean));
+  if (process.env.NODE_ENV !== 'production') {
+    origins.add('http://localhost:8081');
+    origins.add('http://127.0.0.1:8081');
+    const codespaceName = process.env.CODESPACE_NAME;
+    const forwardingDomain = process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN || 'app.github.dev';
+    if (codespaceName) origins.add(`https://${codespaceName}-8081.${forwardingDomain}`);
+  }
+  return [...origins];
+}
+
+@WebSocketGateway({ cors: { origin: socketCorsOrigins(), credentials: true } })
+export class MessagingGateway implements OnGatewayInit, OnGatewayDisconnect {
   @WebSocketServer()
   server!: Server;
+
+  private readonly socketsByUser = new Map<string, Set<string>>();
+  private readonly lastSeenByUser = new Map<string, string>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -28,19 +43,70 @@ export class MessagingGateway implements OnGatewayInit {
       client.disconnect(true);
       return;
     }
-    await client.join(`user:${client.data.userId}`);
+    const userId = client.data.userId as string;
+    const userSockets = this.socketsByUser.get(userId) || new Set<string>();
+    userSockets.add(client.id);
+    this.socketsByUser.set(userId, userSockets);
+    await client.join(`user:${userId}`);
+  }
+
+  async handleDisconnect(client: Socket) {
+    const userId = client.data.userId as string | undefined;
+    if (!userId) return;
+    for (const room of client.rooms) {
+      if (room !== client.id && room !== `user:${userId}`) {
+        client.to(room).emit('typing.stopped', { conversationId: room, userId });
+      }
+    }
+
+    const userSockets = this.socketsByUser.get(userId);
+    userSockets?.delete(client.id);
+    if (userSockets?.size) return;
+    this.socketsByUser.delete(userId);
+    const lastSeenAt = new Date().toISOString();
+    this.lastSeenByUser.set(userId, lastSeenAt);
+    const memberships = await this.prisma.conversationMember.findMany({
+      where: { userId },
+      select: { conversationId: true },
+    });
+    for (const { conversationId } of memberships) {
+      this.server.to(conversationId).emit('presence.updated', {
+        conversationId,
+        userId,
+        online: false,
+        lastSeenAt,
+      });
+    }
   }
 
   @SubscribeMessage('conversation.join')
-  async joinConversation(@ConnectedSocket() client: Socket, @MessageBody() payload: { conversationId: string }) {
+  async joinConversation(@ConnectedSocket() client: Socket, @MessageBody() payload?: { conversationId?: string }) {
     const userId = client.data.userId as string;
-    const membership = await this.prisma.conversationMember.findUnique({
-      where: { conversationId_userId: { conversationId: payload.conversationId, userId } },
-      select: { id: true },
+    const conversationId = payload?.conversationId;
+    if (!conversationId) return { event: 'error', data: { message: 'Conversation ID is required.' } };
+    const memberships = await this.prisma.conversationMember.findMany({
+      where: { conversationId },
+      select: { userId: true },
     });
-    if (!membership) return { event: 'error', data: { message: 'Conversation access denied.' } };
-    await client.join(payload.conversationId);
-    return { event: 'conversation.joined', data: { conversationId: payload.conversationId } };
+    if (!memberships.some(member => member.userId === userId)) {
+      return { event: 'error', data: { message: 'Conversation access denied.' } };
+    }
+    await client.join(conversationId);
+    client.emit('presence.snapshot', {
+      conversationId,
+      users: memberships.map(({ userId: participantId }) => ({
+        userId: participantId,
+        online: Boolean(this.socketsByUser.get(participantId)?.size),
+        lastSeenAt: this.lastSeenByUser.get(participantId) || null,
+      })),
+    });
+    this.server.to(conversationId).emit('presence.updated', {
+      conversationId,
+      userId,
+      online: true,
+      lastSeenAt: this.lastSeenByUser.get(userId) || null,
+    });
+    return { event: 'conversation.joined', data: { conversationId } };
   }
 
   @SubscribeMessage('message.send')
@@ -72,6 +138,32 @@ export class MessagingGateway implements OnGatewayInit {
     return { event: 'message.read.acknowledged', data: { messageId: message.id, readAt } };
   }
 
+  @SubscribeMessage('message.delivered')
+  async delivered(@ConnectedSocket() client: Socket, @MessageBody() payload?: ReadPayload) {
+    const messageId = payload?.messageId;
+    if (!messageId) return { event: 'error', data: { message: 'Message ID is required.' } };
+    const message = await this.prisma.message.findUnique({
+      where: { id: messageId },
+      select: { id: true, conversationId: true, senderId: true },
+    });
+    if (!message) return { event: 'error', data: { message: 'Message not found.' } };
+    const userId = client.data.userId as string;
+    const membership = await this.prisma.conversationMember.findUnique({
+      where: { conversationId_userId: { conversationId: message.conversationId, userId } },
+      select: { id: true },
+    });
+    if (!membership) return { event: 'error', data: { message: 'Conversation access denied.' } };
+    const deliveredAt = new Date();
+    const result = await this.prisma.messageReceipt.updateMany({
+      where: { messageId, userId, deliveredAt: null, message: { senderId: { not: userId } } },
+      data: { deliveredAt },
+    });
+    if (result.count) {
+      this.server.to(message.conversationId).emit('message.delivered', { messageId, userId, deliveredAt });
+    }
+    return { event: 'message.delivered.acknowledged', data: { messageId, deliveredAt } };
+  }
+
   @SubscribeMessage('typing.start')
   async typingStart(@ConnectedSocket() client: Socket, @MessageBody() payload: { conversationId: string }) {
     if (await this.isConversationMember(client, payload?.conversationId)) {
@@ -88,6 +180,10 @@ export class MessagingGateway implements OnGatewayInit {
 
   publishMessage(message: unknown, conversationId: string) {
     this.server?.to(conversationId).emit('message.received', message);
+  }
+
+  publishConversationRead(conversationId: string, userId: string, readAt: Date) {
+    this.server?.to(conversationId).emit('conversation.read', { conversationId, userId, readAt });
   }
 
   private async authenticate(client: Socket) {

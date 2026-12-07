@@ -117,8 +117,11 @@ export class EkusaController {
 
   @UseGuards(AuthGuard, VerifiedMemberGuard)
   @Post('conversations/:id/read')
-  markConversationRead(@Param('id') id: string, @Req() req: Request) {
-    return this.ekusa.markConversationRead(req.user!.id, id);
+  async markConversationRead(@Param('id') id: string, @Req() req: Request) {
+    const userId = req.user!.id;
+    const result = await this.ekusa.markConversationRead(userId, id);
+    this.messaging.publishConversationRead(id, userId, new Date());
+    return result;
   }
 
   @UseGuards(AuthGuard, VerifiedMemberGuard)
