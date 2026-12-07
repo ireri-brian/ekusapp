@@ -62,6 +62,14 @@ affect the VPS until you deploy them.
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for detailed setup, migration
 cautions, Codespaces instructions, and mobile build options.
 
+## License
+
+EKUSA's original code and materials in this repository are proprietary and
+all rights are reserved; no reuse or redistribution is permitted without
+written permission. See [LICENSE](LICENSE). Third-party dependencies and
+components remain under their own licenses; for example,
+[mobile/LICENSE](mobile/LICENSE) contains Expo's MIT license.
+
 ## Build a test APK with GitHub Actions
 
 Push the repository to GitHub, then open **Actions → Build EKUSA Android
