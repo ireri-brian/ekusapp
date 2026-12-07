@@ -11,6 +11,11 @@ describe('ImageStorageService', () => {
     S3_SECRET_ACCESS_KEY: process.env.S3_SECRET_ACCESS_KEY,
     S3_REGION: process.env.S3_REGION,
     S3_ENDPOINT: process.env.S3_ENDPOINT,
+    S3_BUCKET_NAME_MEDIA: process.env.S3_BUCKET_NAME_MEDIA,
+    S3_ACCESS_KEY_ID_MEDIA: process.env.S3_ACCESS_KEY_ID_MEDIA,
+    S3_SECRET_ACCESS_KEY_MEDIA: process.env.S3_SECRET_ACCESS_KEY_MEDIA,
+    S3_REGION_MEDIA: process.env.S3_REGION_MEDIA,
+    S3_ENDPOINT_MEDIA: process.env.S3_ENDPOINT_MEDIA,
   };
   let send: jest.SpyInstance;
 
@@ -20,6 +25,11 @@ describe('ImageStorageService', () => {
     process.env.S3_SECRET_ACCESS_KEY = 'test-secret-key';
     process.env.S3_REGION = 'test-region';
     process.env.S3_ENDPOINT = 'http://localhost:9000';
+    process.env.S3_BUCKET_NAME_MEDIA = 'test-social-bucket';
+    process.env.S3_ACCESS_KEY_ID_MEDIA = 'test-media-access-key';
+    process.env.S3_SECRET_ACCESS_KEY_MEDIA = 'test-media-secret-key';
+    process.env.S3_REGION_MEDIA = 'test-media-region';
+    process.env.S3_ENDPOINT_MEDIA = 'http://media-localhost:9000';
     send = jest.spyOn(S3Client.prototype, 'send').mockImplementation(async () => ({} as never));
   });
 
@@ -50,12 +60,91 @@ describe('ImageStorageService', () => {
 
     expect(stored.url).toMatch(/^\/api\/v1\/media\/avatars\/[0-9a-f-]{36}\.png$/);
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0][0].input).toEqual(expect.objectContaining({
-      Bucket: 'test-bucket',
-      Key: expect.stringMatching(/^avatars\/[0-9a-f-]{36}\.png$/),
-      ContentType: 'image/png',
-      CacheControl: 'public, max-age=31536000, immutable',
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      input: expect.objectContaining({
+        Bucket: 'test-bucket',
+        Key: expect.stringMatching(/^avatars\/[0-9a-f-]{36}\.png$/),
+        ContentType: 'image/png',
+        CacheControl: 'public, max-age=31536000, immutable',
+      }),
     }));
+  });
+
+  it('stores social images in the separate media bucket and reads them from that bucket', async () => {
+    const file = {
+      fieldname: 'file',
+      originalname: 'post.png',
+      encoding: '7bit',
+      mimetype: 'image/png',
+      size: 8,
+      destination: '',
+      filename: '',
+      path: '',
+      buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    } satisfies Express.Multer.File;
+
+    await service.storeImage('social', file);
+
+    expect(send).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      input: expect.objectContaining({
+        Bucket: 'test-social-bucket',
+        Key: expect.stringMatching(/^social\/[0-9a-f-]{36}\.png$/),
+      }),
+    }));
+
+    send.mockResolvedValueOnce({
+      Body: { transformToByteArray: () => Promise.resolve(Buffer.from('image')) },
+      ContentType: 'image/png',
+    });
+    await service.readImage('social', '00000000-0000-0000-0000-000000000000.png');
+
+    expect(send).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      input: {
+        Bucket: 'test-social-bucket',
+        Key: 'social/00000000-0000-0000-0000-000000000000.png',
+      },
+    }));
+  });
+
+  it('deletes only validated social image keys from the media bucket', async () => {
+    await service.deleteSocialImage('/api/v1/media/social/00000000-0000-0000-0000-000000000000.png');
+
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      input: {
+        Bucket: 'test-social-bucket',
+        Key: 'social/00000000-0000-0000-0000-000000000000.png',
+      },
+    }));
+  });
+
+  it('rejects invalid URLs when deleting social images', async () => {
+    await expect(service.deleteSocialImage('/api/v1/media/avatars/invalid.png')).rejects.toBeInstanceOf(BadRequestException);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('rejects social storage configured with the essential bucket', async () => {
+    const mediaBucket = process.env.S3_BUCKET_NAME_MEDIA;
+    process.env.S3_BUCKET_NAME_MEDIA = process.env.S3_BUCKET_NAME;
+    const file = {
+      fieldname: 'file',
+      originalname: 'post.png',
+      encoding: '7bit',
+      mimetype: 'image/png',
+      size: 8,
+      destination: '',
+      filename: '',
+      path: '',
+      buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    } satisfies Express.Multer.File;
+
+    try {
+      await expect(service.storeImage('social', file)).rejects.toThrow(
+        'Social media storage must use a separate bucket from essential image storage.',
+      );
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      process.env.S3_BUCKET_NAME_MEDIA = mediaBucket;
+    }
   });
 
   it('rejects file contents that are not a supported image format', async () => {

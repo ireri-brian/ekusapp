@@ -19,6 +19,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { OutboxProcessor } from './outbox.processor';
 import { SocialController } from './social.controller';
 import { SocialService } from './social.service';
+import { SocialStatusProcessor } from './social-status.processor';
 
 @Module({
   imports: [ScheduleModule.forRoot()],
@@ -36,6 +37,7 @@ import { SocialService } from './social.service';
     AdminService,
     ImageStorageService,
     SocialService,
+    SocialStatusProcessor,
   ],
 })
 export class AppModule {}

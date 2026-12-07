@@ -18,6 +18,8 @@ export type UserProfile = {
   profile: {
     displayName: string;
     bio: string | null;
+    instagramHandle: string | null;
+    tiktokHandle: string | null;
     course: string | null;
     academicYear: string | null;
     avatarUrl: string | null;

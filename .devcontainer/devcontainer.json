@@ -1,1 +1,20 @@
-{"image":"mcr.microsoft.com/devcontainers/universal:2"}
+{
+  "name": "EKUSA",
+  "image": "mcr.microsoft.com/devcontainers/universal:2",
+  "postCreateCommand": "npm ci --prefix backend && npm ci --prefix admin-portal && npm ci --prefix mobile && cd backend && npx prisma generate",
+  "forwardPorts": [3002, 5173, 8081],
+  "portsAttributes": {
+    "3002": {
+      "label": "EKUSA API",
+      "onAutoForward": "notify"
+    },
+    "5173": {
+      "label": "EKUSA Admin Portal",
+      "onAutoForward": "notify"
+    },
+    "8081": {
+      "label": "EKUSA Mobile / Expo",
+      "onAutoForward": "notify"
+    }
+  }
+}

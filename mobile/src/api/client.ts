@@ -1,3 +1,5 @@
+import { io } from 'socket.io-client';
+import type { Socket } from 'socket.io-client';
 import { clearSession, readSession, writeSession } from '../auth/tokenStore';
 import type { AuthSession, RegisterInput } from '../auth/types';
 import { clearCachedResponses, readCachedResponse, writeCachedResponse } from '../offline/cache';
@@ -37,6 +39,7 @@ export class ApiError extends Error {
 class ApiClient {
   private session: AuthSession | null = null;
   private refreshInFlight: Promise<AuthSession | null> | null = null;
+  private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly sessionListeners = new Set<(session: AuthSession | null) => void>();
   private readonly connectivityListeners = new Set<(offline: boolean) => void>();
   private offline = false;
@@ -47,6 +50,18 @@ class ApiClient {
 
   get isOffline() {
     return this.offline;
+  }
+
+  createMessagingSocket(): Socket {
+    const token = this.session?.accessToken;
+    if (!token) throw new Error('Sign in to connect to live messaging.');
+    let socketOrigin: string;
+    try {
+      socketOrigin = new URL(apiBase).origin;
+    } catch {
+      throw new Error('A valid absolute API URL is required for live messaging.');
+    }
+    return io(socketOrigin, { auth: { token }, autoConnect: false, withCredentials: true });
   }
 
   reportConnectivity(offline: boolean) {
@@ -73,7 +88,10 @@ class ApiClient {
     try {
       return await this.refreshSession();
     } catch (error) {
-      if (error instanceof ApiError && error.status === 0) return this.session;
+      if (error instanceof ApiError && error.status === 0) {
+        this.scheduleSessionRefresh(this.session, 60_000);
+        return this.session;
+      }
       throw error;
     }
   }
@@ -277,7 +295,23 @@ class ApiClient {
 
   private updateSession(session: AuthSession | null): void {
     this.session = session;
+    this.scheduleSessionRefresh(session);
     for (const listener of this.sessionListeners) listener(session);
+  }
+
+  private scheduleSessionRefresh(session: AuthSession | null, delayMs?: number): void {
+    if (this.refreshTimer !== null) clearTimeout(this.refreshTimer);
+    this.refreshTimer = null;
+    if (!session) return;
+
+    const delay = delayMs ?? Math.max(1000, (session.expiresIn - 60) * 1000);
+    this.refreshTimer = setTimeout(() => {
+      this.refreshTimer = null;
+      void this.refreshSession().catch((error: unknown) => {
+        console.error('Unable to refresh the EKUSA session; it will retry shortly:', error);
+        if (this.session) this.scheduleSessionRefresh(this.session, 60_000);
+      });
+    }, delay);
   }
 
   private setOffline(offline: boolean) {
