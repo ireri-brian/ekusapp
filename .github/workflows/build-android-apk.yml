@@ -1,4 +1,4 @@
-name: Build EKUSA Android debug APK
+name: Build EKUSA Android APKs
 
 on:
   workflow_dispatch:
@@ -52,10 +52,19 @@ jobs:
       - run: npx expo prebuild --platform android
         env:
           CI: "1"
-      - run: cd android && ./gradlew --no-daemon assembleDebug
+      - name: Build debug APK
+        run: cd android && ./gradlew --no-daemon assembleDebug
+      - name: Build production APK
+        run: cd android && ./gradlew --no-daemon assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: ekusa-debug-apk
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ekusa-production-apk
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
