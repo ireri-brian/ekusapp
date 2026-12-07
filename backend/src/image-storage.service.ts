@@ -9,7 +9,8 @@ const IMAGE_TYPES = {
   png: { mimeType: 'image/png', extension: 'png' },
   webp: { mimeType: 'image/webp', extension: 'webp' },
 } as const;
-const IMAGE_KINDS = ['avatars', 'announcements', 'branding'] as const;
+const IMAGE_KINDS = ['avatars', 'announcements', 'branding', 'events', 'social'] as const;
+type StorageTarget = 'essential' | 'social';
 
 export type ImageKind = (typeof IMAGE_KINDS)[number];
 
@@ -33,15 +34,14 @@ function inspectImage(buffer: Buffer) {
 
 @Injectable()
 export class ImageStorageService {
-  private client: S3Client | null = null;
-  private bucket: string | null = null;
+  private readonly clients: Partial<Record<StorageTarget, S3Client>> = {};
 
   async storeImage(kind: ImageKind, file: Express.Multer.File): Promise<StoredImage> {
     if (!file?.buffer?.length) throw new BadRequestException('Choose an image to upload.');
     if (file.size > MAX_IMAGE_SIZE) throw new BadRequestException('Images must be 5 MB or smaller.');
     const format = inspectImage(file.buffer);
     const key = `${kind}/${randomUUID()}.${format.extension}`;
-    const { client, bucket } = this.storage();
+    const { client, bucket } = this.storage(kind);
 
     await client.send(new PutObjectCommand({
       Bucket: bucket,
@@ -56,11 +56,11 @@ export class ImageStorageService {
   }
 
   async readImage(kind: string, filename: string) {
-    if (!IMAGE_KINDS.includes(kind as ImageKind) || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(filename)) {
+    if (!this.isImageKind(kind) || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(filename)) {
       throw new NotFoundException('Image not found.');
     }
 
-    const { client, bucket } = this.storage();
+    const { client, bucket } = this.storage(kind);
     const key = `${kind}/${filename}`;
     try {
       const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
@@ -85,25 +85,51 @@ export class ImageStorageService {
     return IMAGE_TYPES.jpeg.mimeType;
   }
 
-  private storage() {
-    const bucket = process.env.S3_BUCKET_NAME?.trim();
-    const accessKeyId = process.env.S3_ACCESS_KEY_ID?.trim();
-    const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY?.trim();
-    const region = process.env.S3_REGION?.trim();
-    const endpoint = process.env.S3_ENDPOINT?.trim();
+  private isImageKind(kind: string): kind is ImageKind {
+    return (IMAGE_KINDS as readonly string[]).includes(kind);
+  }
+
+  private storage(kind: ImageKind) {
+    const target: StorageTarget = kind === 'social' ? 'social' : 'essential';
+    const config = target === 'social'
+      ? {
+          bucket: process.env.S3_BUCKET_NAME_MEDIA?.trim(),
+          accessKeyId: process.env.S3_ACCESS_KEY_ID_MEDIA?.trim(),
+          secretAccessKey: process.env.S3_SECRET_ACCESS_KEY_MEDIA?.trim(),
+          region: process.env.S3_REGION_MEDIA?.trim(),
+          endpoint: process.env.S3_ENDPOINT_MEDIA?.trim(),
+        }
+      : {
+          bucket: process.env.S3_BUCKET_NAME?.trim(),
+          accessKeyId: process.env.S3_ACCESS_KEY_ID?.trim(),
+          secretAccessKey: process.env.S3_SECRET_ACCESS_KEY?.trim(),
+          region: process.env.S3_REGION?.trim(),
+          endpoint: process.env.S3_ENDPOINT?.trim(),
+        };
+    const { bucket, accessKeyId, secretAccessKey, region, endpoint } = config;
     if (!bucket || !accessKeyId || !secretAccessKey || !region || !endpoint) {
-      throw new ServiceUnavailableException('Image storage is not configured. Contact the system administrator.');
+      throw new ServiceUnavailableException(
+        `${target === 'social' ? 'Social media' : 'Essential image'} storage is not configured. Contact the system administrator.`,
+      );
     }
 
-    if (!this.client) {
-      this.client = new S3Client({
+    if (
+      target === 'social' &&
+      bucket === process.env.S3_BUCKET_NAME?.trim()
+    ) {
+      throw new ServiceUnavailableException('Social media storage must use a separate bucket from essential image storage.');
+    }
+
+    let client = this.clients[target];
+    if (!client) {
+      client = new S3Client({
         region,
         endpoint,
-        forcePathStyle: true,
+        forcePathStyle: target === 'essential',
         credentials: { accessKeyId, secretAccessKey },
       });
+      this.clients[target] = client;
     }
-    this.bucket = bucket;
-    return { client: this.client, bucket: this.bucket };
+    return { client, bucket };
   }
 }

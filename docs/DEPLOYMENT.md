@@ -13,7 +13,8 @@ database separate from Codespaces.
 - Ubuntu VPS with Docker Engine and the Docker Compose plugin.
 - DNS `A` records for the API and admin domains, both pointing to the VPS.
 - PostgreSQL reachable from the VPS (managed PostgreSQL is recommended).
-- An S3-compatible private bucket for uploaded images.
+- Two separate S3-compatible private buckets: one for essential app images,
+  and one for social/community media.
 - DNS for both domains must point to the VPS, with inbound TCP ports 80 and
   443 reachable. Caddy obtains and renews TLS certificates automatically.
   Replace the example site names in `infrastructure/Caddyfile` if needed.
@@ -49,13 +50,22 @@ Edit `backend/.env` and set:
 | `DATABASE_URL` | PostgreSQL connection string reachable from the VPS |
 | `JWT_ACCESS_SECRET` | Unique, random secret of at least 32 characters |
 | `CORS_ORIGIN` | `https://admin.example.com` |
-| `S3_BUCKET_NAME` | Private bucket name |
-| `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | Credentials restricted to that bucket |
-| `S3_REGION` / `S3_ENDPOINT` | Region and S3-compatible service endpoint |
+| `S3_BUCKET_NAME` | Essential-image bucket, `ekusa-storage` |
+| `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | Essential-bucket credentials |
+| `S3_REGION` / `S3_ENDPOINT` | Essential bucket region and endpoint |
+| `S3_BUCKET_NAME_MEDIA` | Separate social-media bucket (currently `test` in the configured environment) |
+| `S3_ACCESS_KEY_ID_MEDIA` / `S3_SECRET_ACCESS_KEY_MEDIA` | Credentials scoped to the social-media bucket |
+| `S3_REGION_MEDIA` / `S3_ENDPOINT_MEDIA` | Social-media bucket region and endpoint |
 
 Use the database provider's SSL connection options as required, URL-encode
 special characters in database credentials, and never commit `.env` files.
-Image upload and retrieval require all S3 values; API startup itself does not.
+Profile pictures, event photos, announcements, and branding use the essential
+bucket. Social/community uploads use only the social-media bucket. Keep the
+bucket names distinct and use separately scoped credentials; image upload and
+retrieval require all settings for the bucket being used, while API startup
+does not. For Tigris, set `S3_ENDPOINT_MEDIA` to `https://t3.storage.dev` and
+`S3_REGION_MEDIA` to `auto`; the media client uses virtual-host addressing as
+required by Tigris.
 
 The first-admin values (`INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_USERNAME`,
 `INITIAL_ADMIN_PASSWORD`, and `INITIAL_ADMIN_NAME`) are only needed for the
@@ -141,7 +151,7 @@ failed or incompatible migrations.
 
 Caddy renews certificates automatically while the service is running. Keep
 ports 80/443 reachable and preserve its data volumes. Back up PostgreSQL and
-object storage independently.
+each object-storage bucket independently.
 
 ## Continue development in Codespaces
 
