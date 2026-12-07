@@ -145,20 +145,28 @@ object storage independently.
 
 ## Continue development in Codespaces
 
+The Codespaces post-create setup runs `npm ci` for the backend, admin portal,
+and mobile app, generates the Prisma client, and configures ports 3002, 5173,
+and 8081 for forwarding.
 Development can continue without changing the VPS:
 
 1. Configure `backend/.env` with a development database and a unique
    `JWT_ACCESS_SECRET`. Use `NODE_ENV=development` and keep secrets local.
-2. In `backend/`, run `npm ci`, `npx prisma migrate deploy`, `npx prisma
-   generate`, then `npm run start:dev`.
-3. Forward port `3002` in Codespaces.
+2. If the configured test database contains data that must be preserved, do
+   not run migrations or seed scripts against it. Start the API only when its
+   schema is already compatible with the checked-out code; use a disposable
+   database or isolated copy to test schema changes.
+3. In `backend/`, run `npm run start:dev`. Rerun `npx prisma generate` after
+   changing the Prisma schema; generating the client does not change database
+   data.
 4. In a second terminal, set up `admin-portal/.env.local` from
    `admin-portal/.env.example`, leave `VITE_API_BASE_URL` empty, then run
-   `npm ci && npm run dev` in `admin-portal/`.
-5. Forward port `5173`. Vite proxies `/api` to the API on port `3002`.
+   `npm run dev` in `admin-portal/`. Vite proxies `/api` to the API on port
+   `3002`.
+5. Run `npm start` in `mobile/` to start Expo when working on the mobile app.
 
-Use a development database for Codespaces where possible. Do not run
-development migrations against production from an editor session.
+Use a dedicated development database for Codespaces; avoid running mutations
+against shared test data you need to preserve.
 
 ## Android APK builds
 
