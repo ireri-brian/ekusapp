@@ -7,6 +7,7 @@ on:
         description: Public HTTPS API base URL ending in /api/v1
         required: true
         type: string
+        default: https://kapi.dekutsochoiceawards.site/api/v1
 
 permissions:
   contents: read
