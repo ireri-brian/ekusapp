@@ -1,4 +1,4 @@
-const apkUrl = import.meta.env.VITE_ANDROID_APK_URL?.trim();
+const apkUrl = import.meta.env.VITE_ANDROID_APK_URL?.trim() || '/downloads/ekusa-latest.apk';
 
 const features = [
   {

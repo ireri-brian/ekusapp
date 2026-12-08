@@ -145,7 +145,11 @@ do not remove them during normal updates.
 
 The public information website is served at the root and `www` domains in the
 Caddy configuration. It is built as a static site in its own `website/`
-project and runs separately from the API/admin. To preview it in development:
+project and runs separately from the API/admin. The current standalone APK is
+hosted at `website/public/downloads/ekusa-latest.apk`; the website download
+button points to that local file by default. Replace that file when publishing
+a new build, or set `VITE_ANDROID_APK_URL` to a public R2 URL once release
+storage is configured. To preview the site in development:
 
 ```bash
 cd website
