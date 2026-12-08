@@ -20,6 +20,7 @@ import { OutboxProcessor } from './outbox.processor';
 import { SocialController } from './social.controller';
 import { SocialService } from './social.service';
 import { SocialStatusProcessor } from './social-status.processor';
+import { ReleaseStorageService } from './release-storage.service';
 
 @Module({
   imports: [ScheduleModule.forRoot()],
@@ -38,6 +39,7 @@ import { SocialStatusProcessor } from './social-status.processor';
     ImageStorageService,
     SocialService,
     SocialStatusProcessor,
+    ReleaseStorageService,
   ],
 })
 export class AppModule {}

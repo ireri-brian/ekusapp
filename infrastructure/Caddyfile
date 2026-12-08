@@ -8,6 +8,10 @@ admim.dekutsochoiceawards.site {
     reverse_proxy admin:5173
 }
 
+dekutsochoiceawards.site, www.dekutsochoiceawards.site {
+    encode zstd gzip
+    reverse_proxy website:80
+}
 
 
 

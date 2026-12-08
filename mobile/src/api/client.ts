@@ -4,7 +4,7 @@ import { clearSession, readSession, writeSession } from '../auth/tokenStore';
 import type { AuthSession, RegisterInput } from '../auth/types';
 import { clearCachedResponses, readCachedResponse, writeCachedResponse } from '../offline/cache';
 
-const configuredApiBase = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3002/api/v1').replace(/\/+$/, '');
+const configuredApiBase = (process.env.EXPO_PUBLIC_API_URL || 'https://kapi.dekutsochoiceawards.site/api/v1').replace(/\/+$/, '');
 const browserHost = typeof window === 'undefined'
   ? null
   : window.location.hostname;

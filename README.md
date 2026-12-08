@@ -1,18 +1,19 @@
 # EKUSA
 
-EKUSA is an Expo mobile app, a NestJS API, and a React admin portal. Local
-development in Codespaces can continue independently while the API and portal
-run on a VPS.
+EKUSA is an Expo mobile app, a NestJS API, a React admin portal, and a
+standalone React information/download website. Local development in
+Codespaces can continue independently while the API, portal, and website run
+on a VPS.
 
 ## VPS deployment
 
-The VPS stack uses Docker Compose and Caddy for HTTPS and routing to the API
-and admin portal. Provide a PostgreSQL database (managed PostgreSQL or one
-hosted separately) and an S3-compatible object store; neither is exposed by
-this Compose stack.
+The VPS stack uses Docker Compose and Caddy for HTTPS and routing to the API,
+admin portal, and public website. Provide a PostgreSQL database (managed
+PostgreSQL or one hosted separately) and separately configured S3-compatible
+storage buckets; neither is exposed by this Compose stack.
 
-1. Point `api.example.com` and `admin.example.com` DNS records at the VPS.
-   Install Docker Engine and the Docker Compose plugin. Allow inbound TCP
+1. Point the API, admin, and public website DNS records at the VPS. Install
+Docker Engine and the Docker Compose plugin. Allow inbound TCP
    ports 80 and 443 (and UDP 443 if you want HTTP/3).
 2. Clone this repository on the VPS and create `backend/.env` from
    `backend/.env.example`. Set production values for `DATABASE_URL`,
@@ -27,11 +28,12 @@ this Compose stack.
    different domains. Caddy will obtain and renew HTTPS certificates
    automatically after DNS points to the VPS and ports 80/443 are reachable.
 5. From the repository root, configure the admin portal's public API URL and
-   start the stack:
+   the public APK URL (the release bucket's stable object URL), then start
+   the stack:
 
    ```bash
    cp infrastructure/.env.example infrastructure/.env
-   # Edit infrastructure/.env: VITE_API_BASE_URL=https://api.example.com/api/v1
+   # Set VITE_API_BASE_URL and VITE_ANDROID_APK_URL in infrastructure/.env
    docker compose --env-file infrastructure/.env \
      -f infrastructure/docker-compose.yml up -d --build
    ```
@@ -49,8 +51,13 @@ this Compose stack.
    ```
 
    Remove `INITIAL_ADMIN_PASSWORD` from `backend/.env` after the seed succeeds.
-   Verify `https://api.example.com/api/v1/health`, then sign in at
-   `https://admin.example.com`.
+   Verify `https://api.example.com/api/v1/health`, sign in at the configured
+   admin domain, and visit the public website domain.
+
+The public website is a static Vite/React build and makes no API requests.
+Admin APK uploads use a separate public-read release bucket; see
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#android-release-downloads) for the
+required release-storage settings and upload steps.
 
 The stack publishes TCP ports 80 and 443, plus UDP 443 for optional HTTP/3.
 Back up PostgreSQL and the private object-storage bucket separately. Preserve
