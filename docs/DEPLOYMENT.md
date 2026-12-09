@@ -219,6 +219,10 @@ Development can continue without changing the VPS:
    `npm run dev` in `admin-portal/`. Vite proxies `/api` to the API on port
    `3002`.
 5. Run `npm start` in `mobile/` to start Expo when working on the mobile app.
+   Expo web uses the local API on port `3002` by default. For native devices,
+   set `EXPO_PUBLIC_API_URL` to an address reachable from the device; Android
+   emulators use `http://10.0.2.2:3002/api/v1`, while physical devices need the
+   development computer's LAN address.
 
 Use a dedicated development database for Codespaces; avoid running mutations
 against shared test data you need to preserve.

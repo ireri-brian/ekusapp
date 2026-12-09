@@ -1,8 +1,10 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   AppState,
+  Animated,
   ActivityIndicator,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Pressable,
@@ -15,13 +17,14 @@ import {
   Switch,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
   type ViewStyle,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { Socket } from 'socket.io-client';
 import { useFonts } from 'expo-font';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import * as Network from 'expo-network';
 import * as ImagePicker from 'expo-image-picker';
 import { api, resolveApiAssetUrl } from './src/api/client';
@@ -399,8 +402,20 @@ function bubbleShapeFor(style: BubbleStyle, mine = true): ViewStyle {
 
 function AuthScreen() {
   const { login, register, startupError } = useAuth();
+  const { height, width } = useWindowDimensions();
+  const compact = width < 760;
+  const containerWidth = Math.max(280, Math.min(width - 32, 768));
+  const panelWidth = containerWidth / 2;
+  const slideProgress = useRef(new Animated.Value(0)).current;
+  const compactFormProgress = useRef(new Animated.Value(1)).current;
+  const compactFormTranslate = compactFormProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [6, 0],
+  });
   const [mode, setMode] = useState<'login' | 'register'>('login');
+  const modeRef = useRef<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
+  const [loginUsername, setLoginUsername] = useState('');
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [course, setCourse] = useState('');
@@ -410,16 +425,52 @@ function AuthScreen() {
   const [error, setError] = useState(startupError);
   const [registrationMessage, setRegistrationMessage] = useState('');
 
-  async function submit() {
+  function changeMode(nextMode: 'login' | 'register') {
+    if (nextMode === modeRef.current) return;
+    modeRef.current = nextMode;
+    Keyboard.dismiss();
+    setError('');
+    slideProgress.stopAnimation();
+    if (compact) {
+      slideProgress.setValue(nextMode === 'register' ? 1 : 0);
+      compactFormProgress.stopAnimation();
+      Animated.timing(compactFormProgress, {
+        toValue: 0,
+        duration: 100,
+        useNativeDriver: Platform.OS !== 'web',
+      }).start(({ finished }) => {
+        if (!finished) return;
+        setMode(nextMode);
+        compactFormProgress.setValue(0);
+        Animated.timing(compactFormProgress, {
+          toValue: 1,
+          duration: 160,
+          useNativeDriver: Platform.OS !== 'web',
+        }).start();
+      });
+      return;
+    }
+
+    setMode(nextMode);
+    Animated.timing(slideProgress, {
+      toValue: nextMode === 'register' ? 1 : 0,
+      duration: 360,
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  }
+
+  async function submit(submitMode: 'login' | 'register') {
     setError('');
     setBusy(true);
     try {
-      if (mode === 'login') {
-        await login(email.trim(), password);
+      if (submitMode === 'login') {
+        await login(loginUsername.trim(), password);
         setPassword('');
         return;
       }
-      if (password.length < 12) throw new Error('Use a password with at least 12 characters.');
+      if (password.length < 8 || !/^(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9]+$/.test(password)) {
+        throw new Error('Use at least 8 characters with letters and numbers only, including at least one of each.');
+      }
       if (password !== confirmPassword) throw new Error('The passwords do not match.');
       setRegistrationMessage(await register({
         email: email.trim(),
@@ -430,7 +481,7 @@ function AuthScreen() {
       }));
       setPassword('');
       setConfirmPassword('');
-      setMode('login');
+      changeMode('login');
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : 'Unable to continue. Please try again.');
     } finally {
@@ -438,128 +489,279 @@ function AuthScreen() {
     }
   }
 
+  const signInTranslate = slideProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, panelWidth],
+  });
+  const signUpTranslate = signInTranslate;
+  const overlayTranslate = slideProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -panelWidth],
+  });
+  const overlayContentTranslate = slideProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, panelWidth],
+  });
+
+  function renderForm(formMode: 'login' | 'register') {
+    const isLogin = formMode === 'login';
+    return (
+      <ScrollView
+        style={styles.authTemplateFormScroll}
+        contentContainerStyle={styles.authTemplateFormContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <Text style={styles.authTemplateFormTitle}>{isLogin ? 'Sign in' : 'Create account'}</Text>
+        <Text style={styles.authTemplateFormHint}>
+          {isLogin ? 'Use your EKUSA account to continue.' : 'Join the EKUSA student community.'}
+        </Text>
+        {isLogin && registrationMessage ? (
+          <View style={styles.pendingNotice}>
+            <Text style={styles.pendingTitle}>Account created</Text>
+            <Text style={styles.pendingCopy}>{registrationMessage}</Text>
+          </View>
+        ) : null}
+        {error ? <Text accessibilityRole="alert" style={styles.formError}>{error}</Text> : null}
+        {!isLogin ? (
+          <>
+            <TextInput
+              accessibilityLabel="Display name"
+              autoCapitalize="words"
+              onChangeText={setDisplayName}
+              placeholder="Name"
+              placeholderTextColor="#555555"
+              style={styles.authTemplateInput}
+              value={displayName}
+            />
+            <TextInput
+              accessibilityLabel="Username"
+              autoCapitalize="none"
+              autoCorrect={false}
+              onChangeText={setUsername}
+              placeholder="Username"
+              placeholderTextColor="#555555"
+              style={styles.authTemplateInput}
+              value={username}
+            />
+          </>
+        ) : null}
+        <TextInput
+          accessibilityLabel={isLogin ? 'Username' : 'Email address'}
+          autoCapitalize="none"
+          autoComplete={isLogin ? 'username' : 'email'}
+          autoCorrect={false}
+          importantForAutofill={isLogin ? 'yes' : 'auto'}
+          keyboardType={isLogin ? 'default' : 'email-address'}
+          onChangeText={isLogin ? setLoginUsername : setEmail}
+          placeholder={isLogin ? 'Username' : 'Email'}
+          placeholderTextColor="#555555"
+          style={styles.authTemplateInput}
+          textContentType={isLogin ? 'username' : 'emailAddress'}
+          value={isLogin ? loginUsername : email}
+        />
+        {!isLogin ? (
+          <TextInput
+            accessibilityLabel="Course (optional)"
+            autoCapitalize="words"
+            onChangeText={setCourse}
+            placeholder="Course (optional)"
+            placeholderTextColor="#555555"
+            style={styles.authTemplateInput}
+            value={course}
+          />
+        ) : null}
+        <TextInput
+          accessibilityLabel="Password"
+          autoCapitalize="none"
+          autoComplete={isLogin ? 'current-password' : 'new-password'}
+          importantForAutofill="yes"
+          onChangeText={setPassword}
+          placeholder={isLogin ? 'Password' : 'Password (8+ letters and numbers)'}
+          placeholderTextColor="#555555"
+          secureTextEntry
+          style={styles.authTemplateInput}
+          textContentType={isLogin ? 'password' : 'newPassword'}
+          value={password}
+        />
+        {!isLogin ? (
+          <TextInput
+            accessibilityLabel="Confirm password"
+            autoCapitalize="none"
+            autoComplete="new-password"
+            onChangeText={setConfirmPassword}
+            placeholder="Confirm password"
+            placeholderTextColor="#555555"
+            secureTextEntry
+            style={styles.authTemplateInput}
+            textContentType="newPassword"
+            value={confirmPassword}
+          />
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          onPress={() => void submit(formMode)}
+          style={[styles.authTemplateButton, busy && styles.buttonDisabled]}
+        >
+          {busy
+            ? <ActivityIndicator color={colors.white} />
+            : <Text style={styles.authTemplateButtonText}>{isLogin ? 'Sign in' : 'Sign up'}</Text>}
+        </Pressable>
+      </ScrollView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.app}>
       <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView style={styles.authKeyboard} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.authScroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.authBrand}>
-            <Image source={EKUSA_LOGO} style={styles.authLogo} resizeMode="contain" accessibilityLabel="EKUSA logo" />
-            <Text style={styles.brandText}>EKUSA</Text>
-            <Text style={styles.authSubtitle}>Your campus community, together.</Text>
-          </View>
-          <View style={styles.authCard}>
-            <Text style={styles.authTitle}>{mode === 'login' ? 'Welcome back' : 'Join EKUSA'}</Text>
-            <Text style={styles.authDescription}>
-              {mode === 'login'
-                ? 'Sign in to continue to your community.'
-                : 'Create your account and start using the EKUSA community.'}
-            </Text>
-            {registrationMessage ? (
-              <View style={styles.pendingNotice}>
-                <Text style={styles.pendingTitle}>Account created</Text>
-                <Text style={styles.pendingCopy}>{registrationMessage}</Text>
-              </View>
-            ) : null}
-            {error ? <Text accessibilityRole="alert" style={styles.formError}>{error}</Text> : null}
-            {mode === 'register' ? (
-              <>
-                <TextInput
-                  accessibilityLabel="Display name"
-                  autoCapitalize="words"
-                  onChangeText={setDisplayName}
-                  placeholder="Your name"
-                  placeholderTextColor={colors.muted}
-                  style={styles.authInput}
-                  value={displayName}
-                />
-                <TextInput
-                  accessibilityLabel="Username"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  onChangeText={setUsername}
-                  placeholder="Username"
-                  placeholderTextColor={colors.muted}
-                  style={styles.authInput}
-                  value={username}
-                />
-              </>
-            ) : null}
-            <TextInput
-              accessibilityLabel="Email address"
-              autoCapitalize="none"
-              autoComplete="email"
-              autoCorrect={false}
-              keyboardType="email-address"
-              onChangeText={setEmail}
-              placeholder="Email address"
-              placeholderTextColor={colors.muted}
-              style={styles.authInput}
-              textContentType="emailAddress"
-              value={email}
-            />
-            {mode === 'register' ? (
-              <TextInput
-                accessibilityLabel="Course (optional)"
-                autoCapitalize="words"
-                onChangeText={setCourse}
-                placeholder="Course (optional)"
-                placeholderTextColor={colors.muted}
-                style={styles.authInput}
-                value={course}
-              />
-            ) : null}
-            <TextInput
-              accessibilityLabel="Password"
-              autoCapitalize="none"
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              onChangeText={setPassword}
-              placeholder="Password (12+ characters)"
-              placeholderTextColor={colors.muted}
-              secureTextEntry
-              style={styles.authInput}
-              textContentType={mode === 'login' ? 'password' : 'newPassword'}
-              value={password}
-            />
-            {mode === 'register' ? (
-              <TextInput
-                accessibilityLabel="Confirm password"
-                autoCapitalize="none"
-                autoComplete="new-password"
-                onChangeText={setConfirmPassword}
-                placeholder="Confirm password"
-                placeholderTextColor={colors.muted}
-                secureTextEntry
-                style={styles.authInput}
-                textContentType="newPassword"
-                value={confirmPassword}
-              />
-            ) : null}
-            <Pressable
-              accessibilityRole="button"
-              disabled={busy}
-              onPress={() => void submit()}
-              style={[styles.authSubmit, busy && styles.buttonDisabled]}
-            >
-              {busy
-                ? <ActivityIndicator color={colors.white} />
-                : <Text style={styles.authSubmitText}>{mode === 'login' ? 'Sign in' : 'Create account'}</Text>}
-            </Pressable>
-            <View style={styles.authSwitchRow}>
-              <Text style={styles.authSwitchText}>{mode === 'login' ? 'New to EKUSA?' : 'Already registered?'}</Text>
-              <Pressable
-                accessibilityRole="button"
-                disabled={busy}
-                onPress={() => {
-                  setError('');
-                  setMode(mode === 'login' ? 'register' : 'login');
-                }}
+        <ScrollView
+          contentContainerStyle={[styles.authTemplatePage, { minHeight: height }]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {compact ? (
+            <View style={[
+              styles.authTemplateContainer,
+              styles.authTemplateCompactContainer,
+              { width: containerWidth, minHeight: Math.max(560, height - 48) },
+            ]}>
+              <Animated.View style={[styles.authTemplateMobileBanner, { opacity: compactFormProgress }]}>
+                <Image source={EKUSA_LOGO} style={styles.authTemplateLogo} resizeMode="contain" accessibilityLabel="EKUSA logo" />
+                <Text style={styles.authTemplateOverlayTitle}>
+                  {mode === 'login' ? 'Hello, Friend!' : 'Welcome Back!'}
+                </Text>
+                <Text style={styles.authTemplateOverlayCopy}>
+                  {mode === 'login'
+                    ? 'Create an account to join the EKUSA community.'
+                    : 'Sign in to continue with your EKUSA account.'}
+                </Text>
+              </Animated.View>
+              <Animated.View
+                style={[
+                  styles.authTemplateCompactForm,
+                  { opacity: compactFormProgress, transform: [{ translateY: compactFormTranslate }] },
+                ]}
               >
-                <Text style={styles.authSwitchAction}>{mode === 'login' ? ' Create account' : ' Sign in'}</Text>
-              </Pressable>
+                {renderForm(mode)}
+              </Animated.View>
+              <Animated.View style={[styles.authTemplateCompactSwitch, { opacity: compactFormProgress }]}>
+                <Text style={styles.authTemplateSwitchCopy}>
+                  {mode === 'login' ? 'New to EKUSA?' : 'Already have an account?'}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() => changeMode(mode === 'login' ? 'register' : 'login')}
+                  style={styles.authTemplateCompactSwitchButton}
+                >
+                  <Text style={styles.authTemplateCompactSwitchButtonText}>
+                    {mode === 'login' ? 'Sign up' : 'Sign in'}
+                  </Text>
+                </Pressable>
+              </Animated.View>
+              <Text style={styles.authTemplateFootnote}>Membership access is managed by EKUSA administrators.</Text>
             </View>
-          </View>
-          <Text style={styles.authFootnote}>Membership access is managed by EKUSA administrators.</Text>
+          ) : (
+            <View style={[styles.authTemplateContainer, { width: containerWidth, height: 480 }]}>
+              <Animated.View
+                pointerEvents={mode === 'login' ? 'auto' : 'none'}
+                style={[
+                  styles.authTemplateFormContainer,
+                  {
+                    left: 0,
+                    width: panelWidth,
+                    zIndex: mode === 'login' ? 2 : 1,
+                    transform: [{ translateX: signInTranslate }],
+                  },
+                ]}
+              >
+                {renderForm('login')}
+              </Animated.View>
+              <Animated.View
+                pointerEvents={mode === 'register' ? 'auto' : 'none'}
+                style={[
+                  styles.authTemplateFormContainer,
+                  {
+                    left: 0,
+                    width: panelWidth,
+                    zIndex: mode === 'register' ? 5 : 1,
+                    opacity: slideProgress,
+                    transform: [{ translateX: signUpTranslate }],
+                  },
+                ]}
+              >
+                {renderForm('register')}
+              </Animated.View>
+              <Animated.View
+                pointerEvents="box-none"
+                style={[
+                  styles.authTemplateOverlayContainer,
+                  {
+                    left: panelWidth,
+                    width: panelWidth,
+                    transform: [{ translateX: overlayTranslate }],
+                  },
+                ]}
+              >
+                <Animated.View
+                  style={[
+                    styles.authTemplateOverlay,
+                    {
+                      left: -panelWidth,
+                      width: containerWidth,
+                      transform: [{ translateX: overlayContentTranslate }],
+                    },
+                  ]}
+                >
+                  <Svg
+                    width={containerWidth}
+                    height={480}
+                    style={StyleSheet.absoluteFill}
+                    viewBox={`0 0 ${containerWidth} 480`}
+                    preserveAspectRatio="none"
+                  >
+                    <Defs>
+                      <LinearGradient id="ekusaAuthGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <Stop offset="0%" stopColor="#0369A1" />
+                        <Stop offset="100%" stopColor="#075985" />
+                      </LinearGradient>
+                    </Defs>
+                    <Rect width={containerWidth} height={480} fill="url(#ekusaAuthGradient)" />
+                  </Svg>
+                  <View style={[styles.authTemplateOverlayPanel, { left: 0, width: panelWidth }]}>
+                    <Text style={styles.authTemplateOverlayTitle}>Welcome Back!</Text>
+                    <Text style={styles.authTemplateOverlayCopy}>
+                      Sign in to stay connected with your EKUSA community.
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={busy}
+                      onPress={() => changeMode('login')}
+                      style={styles.authTemplateGhostButton}
+                    >
+                      <Text style={styles.authTemplateGhostButtonText}>Sign in</Text>
+                    </Pressable>
+                  </View>
+                  <View style={[styles.authTemplateOverlayPanel, { right: 0, width: panelWidth }]}>
+                    <Text style={styles.authTemplateOverlayTitle}>Hello, Friend!</Text>
+                    <Text style={styles.authTemplateOverlayCopy}>
+                      Enter your details and start your EKUSA journey.
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={busy}
+                      onPress={() => changeMode('register')}
+                      style={styles.authTemplateGhostButton}
+                    >
+                      <Text style={styles.authTemplateGhostButtonText}>Sign up</Text>
+                    </Pressable>
+                  </View>
+                </Animated.View>
+              </Animated.View>
+            </View>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -1570,11 +1772,13 @@ function ProfileDetailsModal({
 }
 
 function MessagesScreen({
+  isTabActive,
   currentUserId,
   onUnreadCountChange,
   startConversationWith,
   onConversationRequestHandled,
 }: {
+  isTabActive: boolean;
   currentUserId: string;
   onUnreadCountChange: React.Dispatch<React.SetStateAction<number>>;
   startConversationWith: ConversationPerson | null;
@@ -1722,7 +1926,7 @@ function MessagesScreen({
             ? { ...message, receipts: message.receipts ?? existing.receipts }
             : existing)
           : [...current, message]);
-        if (message.senderId !== currentUserId) {
+        if (message.senderId !== currentUserId && isTabActive) {
           void api.request(`/conversations/${message.conversationId}/read`, { method: 'POST' }).then(() => {
             applyConversationRead(message.conversationId!, currentUserId, new Date().toISOString());
           }).catch(issue => {
@@ -1754,7 +1958,7 @@ function MessagesScreen({
       socket.off('conversation.read', handleConversationRead);
       setSocketConnected(false);
     };
-  }, [socket, currentUserId, thread?.id]);
+  }, [socket, currentUserId, thread?.id, isTabActive]);
 
   useEffect(() => {
     if (socket && socketConnected && thread) {
@@ -1841,7 +2045,7 @@ function MessagesScreen({
   }, [startConversationWith, onConversationRequestHandled]);
 
   useEffect(() => {
-    if (!thread) return;
+    if (!thread || !isTabActive) return;
     let active = true;
     let refreshing = false;
     const refreshMessages = async () => {
@@ -1869,7 +2073,7 @@ function MessagesScreen({
       active = false;
       clearInterval(interval);
     };
-  }, [thread?.id]);
+  }, [thread?.id, isTabActive]);
 
   async function updateThreadAppearance(update: Partial<ChatAppearance>) {
     if (!thread || appearanceBusy) return;
@@ -3778,7 +3982,8 @@ function SettingsScreen({
 
 function AuthenticatedApp() {
   const { initializing, startupError, session, profile } = useAuth();
-  const [tab, setTab] = useState<Tab>('Home');
+  const [tab, setCurrentTab] = useState<Tab>('Home');
+  const [mountedTabs, setMountedTabs] = useState<Set<Tab>>(() => new Set(['Home']));
   const [offline, setOffline] = useState(api.isOffline);
   const [unreadCount, setUnreadCount] = useState(0);
   const [pendingMessageTarget, setPendingMessageTarget] = useState<ConversationPerson | null>(null);
@@ -3790,6 +3995,16 @@ function AuthenticatedApp() {
   const [liveSocketError, setLiveSocketError] = useState('');
   const [presenceByUser, setPresenceByUser] = useState<Record<string, PresenceState>>({});
   const [sessionRevision, setSessionRevision] = useState(0);
+
+  const setTab = useCallback((nextTab: Tab) => {
+    setMountedTabs(current => {
+      if (current.has(nextTab)) return current;
+      const next = new Set(current);
+      next.add(nextTab);
+      return next;
+    });
+    setCurrentTab(nextTab);
+  }, []);
 
   useEffect(() => api.subscribeToConnectivity(setOffline), []);
   useEffect(() => api.subscribeToSession(() => setSessionRevision(revision => revision + 1)), []);
@@ -3948,42 +4163,56 @@ function AuthenticatedApp() {
             <Text style={styles.offlineBannerText}>Offline mode · showing saved information where available</Text>
           </View>
         ) : null}
-        {tab === 'Home' && <HomeScreen setTab={setTab} displayName={profile.profile?.displayName || profile.username} avatarUrl={profile.profile?.avatarUrl ?? null} unreadCount={unreadCount} />}
-        {tab === 'Messages' && (
-          <MessagesScreen
-            currentUserId={profile.id}
-            onUnreadCountChange={setUnreadCount}
-            startConversationWith={pendingMessageTarget}
-            onConversationRequestHandled={setPendingMessageTarget}
-          />
-        )}
-        {tab === 'Events' && <EventsScreen />}
-        {tab === 'Profile' && (
-          <ProfileScreen
-            profile={profile}
-            onMessageUser={person => {
-              setPendingMessageTarget(person);
-              setTab('Messages');
-            }}
-          />
-        )}
-        {tab === 'Connect' && (
-          <ConnectScreen
-            profile={profile}
-            onMessageUser={person => {
-              setPendingMessageTarget(person);
-              setTab('Messages');
-            }}
-          />
-        )}
-        {tab === 'Settings' && (
-          <SettingsScreen
-            darkMode={darkMode}
-            disabled={!themeReady || themeBusy}
-            error={themeError}
-            onDarkModeChange={enabled => void changeDarkMode(enabled)}
-          />
-        )}
+        {Array.from(mountedTabs, mountedTab => {
+          const active = tab === mountedTab;
+          return (
+            <View
+              key={mountedTab}
+              pointerEvents={active ? 'auto' : 'none'}
+              style={{ flex: 1, display: active ? 'flex' : 'none' }}
+            >
+              {mountedTab === 'Home' ? (
+                <HomeScreen setTab={setTab} displayName={profile.profile?.displayName || profile.username} avatarUrl={profile.profile?.avatarUrl ?? null} unreadCount={unreadCount} />
+              ) : null}
+              {mountedTab === 'Messages' ? (
+                <MessagesScreen
+                  isTabActive={active}
+                  currentUserId={profile.id}
+                  onUnreadCountChange={setUnreadCount}
+                  startConversationWith={pendingMessageTarget}
+                  onConversationRequestHandled={setPendingMessageTarget}
+                />
+              ) : null}
+              {mountedTab === 'Events' ? <EventsScreen /> : null}
+              {mountedTab === 'Profile' ? (
+                <ProfileScreen
+                  profile={profile}
+                  onMessageUser={person => {
+                    setPendingMessageTarget(person);
+                    setTab('Messages');
+                  }}
+                />
+              ) : null}
+              {mountedTab === 'Connect' ? (
+                <ConnectScreen
+                  profile={profile}
+                  onMessageUser={person => {
+                    setPendingMessageTarget(person);
+                    setTab('Messages');
+                  }}
+                />
+              ) : null}
+              {mountedTab === 'Settings' ? (
+                <SettingsScreen
+                  darkMode={darkMode}
+                  disabled={!themeReady || themeBusy}
+                  error={themeError}
+                  onDarkModeChange={enabled => void changeDarkMode(enabled)}
+                />
+              ) : null}
+            </View>
+          );
+        })}
         <View style={styles.tabBar}>
           {tabs.map(name => {
             const active = tab === name;
@@ -4043,6 +4272,44 @@ function createStyles() {
   const definitions = StyleSheet.create({
   app: { flex: 1, backgroundColor: colors.background },
   authKeyboard: { flex: 1 },
+  authTemplatePage: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 24, backgroundColor: colors.background },
+  authTemplateContainer: {
+    position: 'relative',
+    overflow: 'hidden',
+    alignSelf: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    maxWidth: 768,
+    shadowColor: '#000000',
+    shadowOpacity: 0.22,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: 12,
+  },
+  authTemplateCompactContainer: { paddingBottom: 18 },
+  authTemplateFormContainer: { position: 'absolute', top: 0, height: '100%', overflow: 'hidden', backgroundColor: '#FFFFFF' },
+  authTemplateFormScroll: { flex: 1 },
+  authTemplateFormContent: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 26, paddingVertical: 20 },
+  authTemplateFormTitle: { color: '#222222', fontSize: 24, fontWeight: '800', textAlign: 'center' },
+  authTemplateFormHint: { color: '#666666', fontSize: 12, textAlign: 'center', marginTop: 7, marginBottom: 9 },
+  authTemplateInput: { width: '100%', minHeight: 42, borderWidth: 0, borderRadius: 0, backgroundColor: '#EEEEEE', color: '#222222', paddingHorizontal: 14, marginTop: 8, fontSize: 13 },
+  authTemplateButton: { minHeight: 42, borderRadius: 22, borderWidth: 1, borderColor: '#0369A1', backgroundColor: '#0369A1', alignItems: 'center', justifyContent: 'center', marginTop: 16, paddingHorizontal: 38 },
+  authTemplateButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' },
+  authTemplateOverlayContainer: { position: 'absolute', top: 0, height: '100%', overflow: 'hidden', zIndex: 100 },
+  authTemplateOverlay: { position: 'absolute', top: 0, left: 0, height: '100%', justifyContent: 'center' },
+  authTemplateOverlayPanel: { position: 'absolute', top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 },
+  authTemplateOverlayTitle: { color: '#FFFFFF', fontSize: 24, fontWeight: '800', textAlign: 'center' },
+  authTemplateOverlayCopy: { color: '#FFFFFF', fontSize: 13, fontWeight: '300', lineHeight: 20, letterSpacing: 0.4, textAlign: 'center', marginTop: 14, marginBottom: 24 },
+  authTemplateGhostButton: { minHeight: 40, minWidth: 116, borderRadius: 22, borderWidth: 1, borderColor: '#FFFFFF', backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
+  authTemplateGhostButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' },
+  authTemplateCompactSwitchButton: { minHeight: 34, minWidth: 92, borderRadius: 17, borderWidth: 1, borderColor: '#0369A1', backgroundColor: '#0369A1', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 },
+  authTemplateCompactSwitchButtonText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' },
+  authTemplateMobileBanner: { minHeight: 190, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0369A1', paddingHorizontal: 22, paddingVertical: 20 },
+  authTemplateLogo: { width: 56, height: 56, marginBottom: 6 },
+  authTemplateCompactForm: { flex: 1, minHeight: 340 },
+  authTemplateCompactSwitch: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingTop: 8, gap: 12 },
+  authTemplateSwitchCopy: { color: '#555555', fontSize: 13 },
+  authTemplateFootnote: { color: '#595959', fontSize: 11, textAlign: 'center', marginTop: 14, paddingHorizontal: 10 },
   authScroll: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22, paddingVertical: 28 },
   authBrand: { alignItems: 'center', marginBottom: 24 },
   authLogo: { width: 132, height: 132, marginBottom: 8 },

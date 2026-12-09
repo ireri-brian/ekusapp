@@ -1,4 +1,4 @@
-import { IsEmail, IsOptional, IsString, Length, Matches, MinLength } from 'class-validator';
+import { IsEmail, IsOptional, IsString, Length, Matches, MinLength, ValidateIf } from 'class-validator';
 
 export class RegisterDto {
   @IsEmail()
@@ -10,7 +10,8 @@ export class RegisterDto {
   username!: string;
 
   @IsString()
-  @MinLength(12)
+  @Length(8, 200)
+  @Matches(/^(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9]+$/)
   password!: string;
 
   @IsString()
@@ -24,8 +25,15 @@ export class RegisterDto {
 }
 
 export class LoginDto {
+  @ValidateIf((body: LoginDto) => !body.email || Boolean(body.username))
+  @IsString()
+  @Length(3, 32)
+  @Matches(/^[a-zA-Z0-9._-]+$/)
+  username?: string;
+
+  @ValidateIf((body: LoginDto) => !body.username || Boolean(body.email))
   @IsEmail()
-  email!: string;
+  email?: string;
 
   @IsString()
   @MinLength(1)

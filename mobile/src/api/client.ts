@@ -1,21 +1,29 @@
+import { Platform } from 'react-native';
 import { io } from 'socket.io-client';
 import type { Socket } from 'socket.io-client';
 import { clearSession, readSession, writeSession } from '../auth/tokenStore';
 import type { AuthSession, RegisterInput } from '../auth/types';
 import { clearCachedResponses, readCachedResponse, writeCachedResponse } from '../offline/cache';
 
-const configuredApiBase = (process.env.EXPO_PUBLIC_API_URL || 'https://kapi.dekutsochoiceawards.site/api/v1').replace(/\/+$/, '');
 const browserLocation = typeof window === 'undefined' || typeof window.location === 'undefined'
   ? null
   : window.location;
 const browserHost = browserLocation?.hostname ?? null;
 const browserProtocol = browserLocation?.protocol ?? 'http:';
 const codespacesHost = browserHost?.match(/^(.*)-\d+(\..+)$/);
+const defaultApiBase = __DEV__
+  ? browserLocation
+    ? '/api/v1'
+    : Platform.OS === 'android'
+      ? 'http://10.0.2.2:3002/api/v1'
+      : 'http://127.0.0.1:3002/api/v1'
+  : 'https://kapi.dekutsochoiceawards.site/api/v1';
+const configuredApiBase = (process.env.EXPO_PUBLIC_API_URL || defaultApiBase).replace(/\/+$/, '');
 const apiBase = !configuredApiBase.startsWith('/')
   ? configuredApiBase
   : codespacesHost
     ? `${browserProtocol}//${codespacesHost[1]}-3002${codespacesHost[2]}${configuredApiBase}`
-    : browserHost === 'localhost' || browserHost === '127.0.0.1'
+    : browserHost
       ? `${browserProtocol}//${browserHost}:3002${configuredApiBase}`
       : configuredApiBase;
 
@@ -105,10 +113,10 @@ class ApiClient {
     }, { authenticated: false, retryUnauthorized: false });
   }
 
-  async login(email: string, password: string): Promise<AuthSession> {
+  async login(username: string, password: string): Promise<AuthSession> {
     const session = await this.request<AuthSession>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ username, password }),
     }, { authenticated: false, retryUnauthorized: false });
     if (!session?.accessToken || !session?.refreshToken) {
       throw new ApiError('Unexpected response from EKUSA server. Check your API URL configuration.', 0);
@@ -148,8 +156,7 @@ class ApiClient {
     const retryUnauthorized = options.retryUnauthorized ?? true;
     const cacheable =
       (init.method || 'GET').toUpperCase() === 'GET' &&
-      authenticated &&
-      this.isOfflineContentPath(path);
+      authenticated;
     let response: Response;
     try {
       response = await this.fetch(path, init, authenticated);
@@ -188,10 +195,6 @@ class ApiClient {
 
   private cacheScope() {
     return this.session?.refreshToken.split('.')[0] || null;
-  }
-
-  private isOfflineContentPath(path: string) {
-    return /^\/(?:profiles\/me|home|announcements|events(?:\?.*)?|forum\/posts(?:\?.*)?|forum\/posts\/[^/]+\/comments|conversations|conversations\/[^/]+\/messages)$/.test(path);
   }
 
   private async fetch(path: string, init: RequestInit, authenticated: boolean): Promise<Response> {

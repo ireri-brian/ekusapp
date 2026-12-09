@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthGuard } from './auth.guard';
 import { AuthService } from './auth.service';
@@ -16,7 +16,9 @@ export class AuthController {
 
   @Post('login')
   login(@Body() body: LoginDto) {
-    return this.auth.login(body.email, body.password);
+    const identifier = body.username || body.email;
+    if (!identifier) throw new BadRequestException('Username is required.');
+    return this.auth.login(identifier, body.password);
   }
 
   @Post('refresh')
