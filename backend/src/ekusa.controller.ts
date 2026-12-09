@@ -1,6 +1,8 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { IsIn, IsOptional, IsString, IsUUID, Length, Matches } from 'class-validator';
-import type { Request } from 'express';
+import { BadRequestException, Body, Controller, Get, Param, Post, Query, Req, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, Length, Matches } from 'class-validator';
+import type { Express, Request, Response } from 'express';
 import { AuthGuard } from './auth.guard';
 import { EkusaService } from './ekusa.service';
 import { VerifiedMemberGuard } from './verified-member.guard';
@@ -10,9 +12,17 @@ class SendMessageDto {
   @IsUUID()
   conversationId!: string;
 
+  @IsOptional()
   @IsString()
-  @Length(1, 4000)
-  text!: string;
+  @Length(0, 4000)
+  text?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => (
+    value === 'true' ? true : value === 'false' ? false : value
+  ))
+  @IsBoolean()
+  viewOnce?: boolean;
 }
 
 class ConnectActionDto {
@@ -116,6 +126,27 @@ export class EkusaController {
   }
 
   @UseGuards(AuthGuard, VerifiedMemberGuard)
+  @Get('conversations/:id/attachments/:attachmentId')
+  async readMessageAttachment(
+    @Param('id') id: string,
+    @Param('attachmentId') attachmentId: string,
+    @Req() req: Request,
+    @Res() response: Response,
+  ) {
+    const image = await this.ekusa.readMessageAttachment(req.user!.id, id, attachmentId);
+    response
+      .set({
+        'Content-Type': image.contentType,
+        'Content-Length': image.body.length.toString(),
+        'Cache-Control': 'private, no-store, max-age=0',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
+        'X-View-Once-Consumed': image.viewOnceConsumed ? 'true' : 'false',
+      })
+      .send(image.body);
+  }
+
+  @UseGuards(AuthGuard, VerifiedMemberGuard)
   @Post('conversations/:id/read')
   async markConversationRead(@Param('id') id: string, @Req() req: Request) {
     const userId = req.user!.id;
@@ -138,8 +169,31 @@ export class EkusaController {
 
   @UseGuards(AuthGuard, VerifiedMemberGuard)
   @Post('messages')
-  sendMessage(@Body() body: SendMessageDto, @Req() req: Request) {
-    return this.ekusa.sendMessage(req.user!.id, body.conversationId, body.text).then((message) => {
+  @UseInterceptors(FileInterceptor('file', {
+    limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+    fileFilter: (_request, file, callback) => {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
+        callback(new BadRequestException('Attach a JPEG, PNG, or WebP image.'), false);
+        return;
+      }
+      callback(null, true);
+    },
+  }))
+  sendMessage(
+    @Body() body: SendMessageDto,
+    @Req() req: Request,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    if (!body.text?.trim() && !file) {
+      throw new BadRequestException('Write a message or attach a JPEG, PNG, or WebP image up to 5 MB.');
+    }
+    return this.ekusa.sendMessage(
+      req.user!.id,
+      body.conversationId,
+      body.text ?? '',
+      file,
+      body.viewOnce ?? false,
+    ).then((message) => {
       this.messaging.publishMessage(message, body.conversationId);
       return message;
     });

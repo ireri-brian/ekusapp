@@ -15,6 +15,11 @@ type StorageTarget = 'essential' | 'social';
 export type ImageKind = (typeof IMAGE_KINDS)[number];
 
 type StoredImage = { url: string };
+export type StoredMessageImage = {
+  objectKey: string;
+  mimeType: string;
+  sizeBytes: number;
+};
 
 function inspectImage(buffer: Buffer) {
   if (
@@ -53,6 +58,59 @@ export class ImageStorageService {
     }));
 
     return { url: `/api/v1/media/${key}` };
+  }
+
+  async storeMessageImage(file: Express.Multer.File): Promise<StoredMessageImage> {
+    if (!file?.buffer?.length) throw new BadRequestException('Choose an image to upload.');
+    if (file.size > MAX_IMAGE_SIZE || file.buffer.length > MAX_IMAGE_SIZE) {
+      throw new BadRequestException('Images must be 5 MB or smaller.');
+    }
+    const format = inspectImage(file.buffer);
+    if (file.mimetype !== format.mimeType) {
+      throw new BadRequestException('The image content does not match its file type.');
+    }
+    const objectKey = `messages/${randomUUID()}.${format.extension}`;
+    const { client, bucket } = this.storage('social');
+    await client.send(new PutObjectCommand({
+      Bucket: bucket,
+      Key: objectKey,
+      Body: file.buffer,
+      ContentLength: file.buffer.length,
+      ContentType: format.mimeType,
+      CacheControl: 'private, no-store',
+    }));
+    return { objectKey, mimeType: format.mimeType, sizeBytes: file.buffer.length };
+  }
+
+  async readMessageImage(objectKey: string) {
+    if (!/^messages\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(objectKey)) {
+      throw new NotFoundException('Message image not found.');
+    }
+    const { client, bucket } = this.storage('social');
+    try {
+      const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: objectKey }));
+      if (!object.Body) throw new NotFoundException('Message image not found.');
+      const filename = objectKey.slice('messages/'.length);
+      return {
+        body: Buffer.from(await object.Body.transformToByteArray()),
+        contentType: object.ContentType || this.contentTypeFromFilename(filename),
+      };
+    } catch (issue) {
+      if (issue instanceof NotFoundException) throw issue;
+      if (typeof issue === 'object' && issue !== null && '$metadata' in issue) {
+        const statusCode = (issue as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+        if (statusCode === 404) throw new NotFoundException('Message image not found.');
+      }
+      throw issue;
+    }
+  }
+
+  async deleteMessageImage(objectKey: string) {
+    if (!/^messages\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(objectKey)) {
+      throw new BadRequestException('The message image key is invalid.');
+    }
+    const { client, bucket } = this.storage('social');
+    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
   }
 
   async readImage(kind: string, filename: string) {
@@ -124,9 +182,16 @@ export class ImageStorageService {
 
     if (
       target === 'social' &&
-      bucket === process.env.S3_BUCKET_NAME?.trim()
+      (
+        bucket === process.env.S3_BUCKET_NAME?.trim() ||
+        bucket === process.env.S3_BUCKET_NAME_RELEASES?.trim() ||
+        accessKeyId === process.env.S3_ACCESS_KEY_ID?.trim() ||
+        secretAccessKey === process.env.S3_SECRET_ACCESS_KEY?.trim() ||
+        accessKeyId === process.env.S3_ACCESS_KEY_ID_RELEASES?.trim() ||
+        secretAccessKey === process.env.S3_SECRET_ACCESS_KEY_RELEASES?.trim()
+      )
     ) {
-      throw new ServiceUnavailableException('Social media storage must use a separate bucket from essential image storage.');
+      throw new ServiceUnavailableException('Social media storage must use its own bucket and credentials.');
     }
 
     let client = this.clients[target];

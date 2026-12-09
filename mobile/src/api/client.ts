@@ -1,21 +1,30 @@
+import { Platform } from 'react-native';
 import { io } from 'socket.io-client';
 import type { Socket } from 'socket.io-client';
 import { clearSession, readSession, writeSession } from '../auth/tokenStore';
 import type { AuthSession, RegisterInput } from '../auth/types';
 import { clearCachedResponses, readCachedResponse, writeCachedResponse } from '../offline/cache';
+import { clearCachedMessageImages } from '../chat/messageImageCache';
 
-const configuredApiBase = (process.env.EXPO_PUBLIC_API_URL || 'https://kapi.dekutsochoiceawards.site/api/v1').replace(/\/+$/, '');
 const browserLocation = typeof window === 'undefined' || typeof window.location === 'undefined'
   ? null
   : window.location;
 const browserHost = browserLocation?.hostname ?? null;
 const browserProtocol = browserLocation?.protocol ?? 'http:';
 const codespacesHost = browserHost?.match(/^(.*)-\d+(\..+)$/);
+const defaultApiBase = __DEV__
+  ? browserLocation
+    ? '/api/v1'
+    : Platform.OS === 'android'
+      ? 'http://10.0.2.2:3002/api/v1'
+      : 'http://127.0.0.1:3002/api/v1'
+  : 'https://kapi.dekutsochoiceawards.site/api/v1';
+const configuredApiBase = (process.env.EXPO_PUBLIC_API_URL || defaultApiBase).replace(/\/+$/, '');
 const apiBase = !configuredApiBase.startsWith('/')
   ? configuredApiBase
   : codespacesHost
     ? `${browserProtocol}//${codespacesHost[1]}-3002${codespacesHost[2]}${configuredApiBase}`
-    : browserHost === 'localhost' || browserHost === '127.0.0.1'
+    : browserHost
       ? `${browserProtocol}//${browserHost}:3002${configuredApiBase}`
       : configuredApiBase;
 
@@ -105,10 +114,10 @@ class ApiClient {
     }, { authenticated: false, retryUnauthorized: false });
   }
 
-  async login(email: string, password: string): Promise<AuthSession> {
+  async login(username: string, password: string): Promise<AuthSession> {
     const session = await this.request<AuthSession>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ username, password }),
     }, { authenticated: false, retryUnauthorized: false });
     if (!session?.accessToken || !session?.refreshToken) {
       throw new ApiError('Unexpected response from EKUSA server. Check your API URL configuration.', 0);
@@ -130,7 +139,11 @@ class ApiClient {
       try {
         if (cacheScope) await clearCachedResponses(cacheScope);
       } finally {
-        await clearSession();
+        try {
+          await clearCachedMessageImages();
+        } finally {
+          await clearSession();
+        }
       }
     }
   }
@@ -142,17 +155,16 @@ class ApiClient {
   async request<T>(
     path: string,
     init: RequestInit = {},
-    options: { authenticated?: boolean; retryUnauthorized?: boolean } = {},
+    options: { authenticated?: boolean; retryUnauthorized?: boolean; timeoutMs?: number } = {},
   ): Promise<T> {
     const authenticated = options.authenticated ?? true;
     const retryUnauthorized = options.retryUnauthorized ?? true;
     const cacheable =
       (init.method || 'GET').toUpperCase() === 'GET' &&
-      authenticated &&
-      this.isOfflineContentPath(path);
+      authenticated;
     let response: Response;
     try {
-      response = await this.fetch(path, init, authenticated);
+      response = await this.fetch(path, init, authenticated, options.timeoutMs);
     } catch (error) {
       const scope = cacheable ? this.cacheScope() : null;
       if (scope && error instanceof ApiError && error.status === 0) {
@@ -164,7 +176,7 @@ class ApiClient {
     if (response.status === 401 && authenticated && retryUnauthorized && this.session) {
       const refreshed = await this.refreshSession();
       if (refreshed) {
-        const retry = await this.fetch(path, init, true);
+        const retry = await this.fetch(path, init, true, options.timeoutMs);
         const result = await this.parseResponse<T>(retry);
         if (cacheable) await this.persistResponse(path, result);
         return result;
@@ -174,6 +186,30 @@ class ApiClient {
     const result = await this.parseResponse<T>(response);
     if (cacheable) await this.persistResponse(path, result);
     return result;
+  }
+
+  async downloadAsset(path: string): Promise<{
+    bytes: Uint8Array;
+    contentType: string;
+    viewOnceConsumed: boolean;
+  }> {
+    let response = await this.fetch(path, {}, true, 30_000);
+    if (response.status === 401 && this.session) {
+      const refreshed = await this.refreshSession();
+      if (refreshed) response = await this.fetch(path, {}, true, 30_000);
+    }
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null) as { message?: string | string[] } | null;
+      const message = Array.isArray(payload?.message)
+        ? payload.message.join(', ')
+        : payload?.message || `Request failed (${response.status}).`;
+      throw new ApiError(message, response.status);
+    }
+    return {
+      bytes: new Uint8Array(await response.arrayBuffer()),
+      contentType: response.headers.get('content-type') || 'application/octet-stream',
+      viewOnceConsumed: response.headers.get('x-view-once-consumed') === 'true',
+    };
   }
 
   async persistResponse<T>(path: string, value: T): Promise<void> {
@@ -190,11 +226,7 @@ class ApiClient {
     return this.session?.refreshToken.split('.')[0] || null;
   }
 
-  private isOfflineContentPath(path: string) {
-    return /^\/(?:profiles\/me|home|announcements|events(?:\?.*)?|forum\/posts(?:\?.*)?|forum\/posts\/[^/]+\/comments|conversations|conversations\/[^/]+\/messages)$/.test(path);
-  }
-
-  private async fetch(path: string, init: RequestInit, authenticated: boolean): Promise<Response> {
+  private async fetch(path: string, init: RequestInit, authenticated: boolean, timeoutMs = 15_000): Promise<Response> {
     const headers = new Headers(init.headers);
     const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
     if (init.body && !headers.has('Content-Type') && !isFormData) {
@@ -204,7 +236,7 @@ class ApiClient {
       headers.set('Authorization', `Bearer ${this.session.accessToken}`);
     }
     const controller = typeof AbortController === 'undefined' ? null : new AbortController();
-    const timeoutId = controller ? setTimeout(() => controller.abort(), 15000) : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     if (controller && init.signal) {
       if (init.signal.aborted) {
         controller.abort();
@@ -278,7 +310,11 @@ class ApiClient {
         try {
           if (scope) await clearCachedResponses(scope);
         } finally {
-          await clearSession();
+          try {
+            await clearCachedMessageImages();
+          } finally {
+            await clearSession();
+          }
         }
         return null;
       }

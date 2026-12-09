@@ -46,13 +46,19 @@ export class AuthService {
     return { ...user, message: 'Your EKUSA account is active. You can sign in now.' };
   }
 
-  async login(emailInput: string, password: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { email: emailInput.trim().toLowerCase() },
-      include: { roles: true },
-    });
+  async login(identifierInput: string, password: string) {
+    const identifier = identifierInput.trim();
+    const user = identifier.includes('@')
+      ? await this.prisma.user.findFirst({
+        where: { email: identifier.toLowerCase() },
+        include: { roles: true },
+      })
+      : await this.prisma.user.findUnique({
+        where: { username: identifier },
+        include: { roles: true },
+      });
     if (!user || !(await verify(user.passwordHash, password))) {
-      throw new UnauthorizedException('Email or password is incorrect.');
+      throw new UnauthorizedException('Username or password is incorrect.');
     }
     if (user.status === MembershipStatus.SUSPENDED) {
       throw new ForbiddenException('This account has been suspended. Contact EKUSA administration.');

@@ -43,9 +43,10 @@ describe('AuthService', () => {
   });
 
   it('refuses logins for suspended accounts', async () => {
-    prisma.user.findUnique.mockResolvedValue({
+    prisma.user.findFirst.mockResolvedValue({
       id: 'student-id',
       email: 'student@example.edu',
+      username: 'student01',
       passwordHash: await hash('pass'),
       status: MembershipStatus.SUSPENDED,
       roles: [{ role: RoleName.STUDENT }],
@@ -59,14 +60,19 @@ describe('AuthService', () => {
     prisma.user.findUnique.mockResolvedValue({
       id: 'admin-id',
       email: 'admin@example.edu',
+      username: 'admin01',
       passwordHash: await hash('correct-password'),
       status: MembershipStatus.VERIFIED,
       roles: [{ role: RoleName.ADMIN }],
     });
     prisma.userSession.create.mockResolvedValue({ id: 'session-id' });
 
-    const result = await service.login('admin@example.edu', 'correct-password');
+    const result = await service.login('admin01', 'correct-password');
 
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({
+      where: { username: 'admin01' },
+      include: { roles: true },
+    });
     expect(result.tokenType).toBe('Bearer');
     expect(result.refreshToken).toMatch(/^session-id\./);
     expect(result.membershipStatus).toBe(MembershipStatus.VERIFIED);

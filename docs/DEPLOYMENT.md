@@ -71,7 +71,12 @@ bucket names distinct and use separately scoped credentials; image upload and
 retrieval require all settings for the bucket being used, while API startup
 does not. For Tigris, set `S3_ENDPOINT_MEDIA` to `https://t3.storage.dev` and
 `S3_REGION_MEDIA` to `auto`; the media client uses virtual-host addressing as
-required by Tigris.
+required by Tigris. Chat image attachments (JPEG, PNG, or WebP up to 5 MB) use
+this social-media bucket under the private `messages/` prefix and are served
+through authenticated API routes. Regular chat images are cached in the
+signed-in device's local app storage; view-once images are never persisted in
+that cache. A recipient can open a view-once image only once; the sender
+cannot open it through the API.
 
 ### Android release downloads
 
@@ -104,11 +109,11 @@ npx prisma migrate status
 ```
 
 The checked-in migrations create the initial schema, social follow/status
-tables, and status-view tracking. The first migration is intended for an empty
-database. If the target already contains tables or data, do not assume that
-`migrate deploy` can adopt it: first reconcile the existing schema and Prisma
-migration history in a staging environment. Do not use `prisma db push` as a
-production migration substitute.
+tables, status-view tracking, and chat image/view-once fields. The first
+migration is intended for an empty database. If the target already contains
+tables or data, do not assume that `migrate deploy` can adopt it: first
+reconcile the existing schema and Prisma migration history in a staging
+environment. Do not use `prisma db push` as a production migration substitute.
 
 ### 4. Configure and start Compose
 
@@ -219,6 +224,10 @@ Development can continue without changing the VPS:
    `npm run dev` in `admin-portal/`. Vite proxies `/api` to the API on port
    `3002`.
 5. Run `npm start` in `mobile/` to start Expo when working on the mobile app.
+   Expo web uses the local API on port `3002` by default. For native devices,
+   set `EXPO_PUBLIC_API_URL` to an address reachable from the device; Android
+   emulators use `http://10.0.2.2:3002/api/v1`, while physical devices need the
+   development computer's LAN address.
 
 Use a dedicated development database for Codespaces; avoid running mutations
 against shared test data you need to preserve.

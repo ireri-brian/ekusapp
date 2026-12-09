@@ -30,6 +30,7 @@ async function bootstrap() {
     origin: [...allowedOrigins],
     credentials: true,
     allowedHeaders: ['Content-Type', 'Authorization'],
+    exposedHeaders: ['X-View-Once-Consumed'],
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
   });
   app.setGlobalPrefix('api/v1');

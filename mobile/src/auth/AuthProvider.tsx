@@ -8,7 +8,7 @@ type AuthContextValue = {
   session: AuthSession | null;
   profile: UserProfile | null;
   retryInitialization: () => Promise<void>;
-  login: (email: string, password: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<string>;
   logout: () => Promise<void>;
   reloadProfile: () => Promise<void>;
@@ -53,9 +53,9 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
 
   useEffect(() => api.subscribeToSession(setSession), []);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (username: string, password: string) => {
     setStartupError('');
-    const nextSession = await api.login(email, password);
+    const nextSession = await api.login(username, password);
     setSession(nextSession);
     try {
       await reloadProfile();

@@ -14,5 +14,5 @@ export class UpdateProfileDto {
 
 export class ChangePasswordDto {
   @IsString() @Length(1, 200) currentPassword!: string;
-  @IsString() @Length(12, 200) newPassword!: string;
+  @IsString() @Length(8, 200) @Matches(/^(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9]+$/) newPassword!: string;
 }

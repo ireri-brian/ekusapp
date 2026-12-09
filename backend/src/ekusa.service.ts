@@ -1,10 +1,25 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  GoneException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { EventState, MembershipStatus, Prisma } from '@prisma/client';
+import type { Express } from 'express';
+import { ImageStorageService } from './image-storage.service';
 import { PrismaService } from './prisma.service';
 
 @Injectable()
 export class EkusaService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(EkusaService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly images: ImageStorageService,
+  ) {}
 
   async home() {
     const [announcements, events, discussions] = await Promise.all([
@@ -130,7 +145,13 @@ export class EkusaService {
           where: { deletedAt: null },
           orderBy: { createdAt: 'desc' },
           take: 1,
-          select: { id: true, senderId: true, text: true, createdAt: true },
+          select: {
+            id: true,
+            senderId: true,
+            text: true,
+            createdAt: true,
+            attachments: { select: { viewOnce: true } },
+          },
         },
       },
       orderBy: { createdAt: 'desc' },
@@ -258,13 +279,73 @@ export class EkusaService {
       select: { id: true },
     });
     if (!membership) throw new ForbiddenException('You are not a member of this conversation.');
-    return this.prisma.message.findMany({
+    const messages = await this.prisma.message.findMany({
       where: { conversationId, deletedAt: null },
-      include: { sender: { select: { id: true, username: true, profile: { select: { displayName: true, avatarUrl: true } } } }, receipts: true, attachments: true },
+      include: {
+        sender: { select: { id: true, username: true, profile: { select: { displayName: true, avatarUrl: true } } } },
+        receipts: true,
+        attachments: { select: { id: true, mimeType: true, sizeBytes: true, viewOnce: true } },
+      },
       orderBy: { createdAt: 'desc' },
       take: 30,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     });
+    return messages.map(message => ({
+      ...message,
+      attachments: message.attachments.map(attachment => ({
+        ...attachment,
+        viewedByMe: attachment.viewOnce
+          && message.senderId !== userId
+          && Boolean(message.receipts.find(receipt => receipt.userId === userId)?.viewedAt),
+      })),
+    }));
+  }
+
+  async readMessageAttachment(userId: string, conversationId: string, attachmentId: string) {
+    const attachment = await this.prisma.messageAttachment.findFirst({
+      where: { id: attachmentId, message: { conversationId, deletedAt: null } },
+      select: {
+        id: true,
+        messageId: true,
+        objectKey: true,
+        viewOnce: true,
+        message: { select: { senderId: true } },
+      },
+    });
+    if (!attachment) throw new NotFoundException('Message image not found.');
+
+    const membership = await this.prisma.conversationMember.findUnique({
+      where: { conversationId_userId: { conversationId, userId } },
+      select: { id: true },
+    });
+    if (!membership) throw new ForbiddenException('You are not a member of this conversation.');
+
+    const isSender = attachment.message.senderId === userId;
+    if (attachment.viewOnce && isSender) {
+      throw new ForbiddenException('The sender cannot open a view-once image.');
+    }
+    if (attachment.viewOnce && !isSender) {
+      const receipt = await this.prisma.messageReceipt.findUnique({
+        where: { messageId_userId: { messageId: attachment.messageId, userId } },
+        select: { viewedAt: true },
+      });
+      if (!receipt) throw new ForbiddenException('You cannot view this message image.');
+      if (receipt.viewedAt) throw new GoneException('This view-once image has already been opened.');
+    }
+
+    const image = await this.images.readMessageImage(attachment.objectKey);
+    let viewOnceConsumed = false;
+    if (attachment.viewOnce && !isSender) {
+      const viewedAt = new Date();
+      const updated = await this.prisma.messageReceipt.updateMany({
+        where: { messageId: attachment.messageId, userId, viewedAt: null },
+        data: { viewedAt, readAt: viewedAt, deliveredAt: viewedAt },
+      });
+      if (!updated.count) throw new GoneException('This view-once image has already been opened.');
+      viewOnceConsumed = true;
+    }
+
+    return { ...image, viewOnceConsumed };
   }
 
   async connectDiscover(userId: string, take = 25) {
@@ -309,25 +390,66 @@ export class EkusaService {
     }
   }
 
-  async sendMessage(userId: string, conversationId: string, text: string) {
+  async sendMessage(
+    userId: string,
+    conversationId: string,
+    text: string,
+    file?: Express.Multer.File,
+    viewOnce = false,
+  ) {
     const membership = await this.prisma.conversationMember.findUnique({
       where: { conversationId_userId: { conversationId, userId } },
     });
     if (!membership) throw new ForbiddenException('You are not a member of this conversation.');
-    const message = await this.prisma.message.create({
-      data: { conversationId, senderId: userId, text },
-      include: { sender: { select: { id: true, username: true, profile: { select: { displayName: true, avatarUrl: true } } } } },
-    });
+    const normalizedText = text.trim();
+    if (!normalizedText && !file) throw new BadRequestException('Write a message or attach an image.');
+    if (viewOnce && !file) throw new BadRequestException('View once is available only for image messages.');
+
     const recipients = await this.prisma.conversationMember.findMany({
       where: { conversationId, userId: { not: userId } },
       select: { userId: true },
     });
-    if (recipients.length) {
-      await this.prisma.messageReceipt.createMany({
-        data: recipients.map(({ userId: recipientId }) => ({ messageId: message.id, userId: recipientId })),
+    const storedImage = file ? await this.images.storeMessageImage(file) : null;
+    try {
+      const message = await this.prisma.message.create({
+        data: {
+          conversationId,
+          senderId: userId,
+          text: normalizedText || null,
+          ...(storedImage
+            ? {
+                attachments: {
+                  create: {
+                    ...storedImage,
+                    viewOnce,
+                  },
+                },
+              }
+            : {}),
+          ...(recipients.length
+            ? { receipts: { create: recipients.map(({ userId: recipientId }) => ({ userId: recipientId })) } }
+            : {}),
+        },
+        include: {
+          sender: { select: { id: true, username: true, profile: { select: { displayName: true, avatarUrl: true } } } },
+          receipts: true,
+          attachments: { select: { id: true, mimeType: true, sizeBytes: true, viewOnce: true } },
+        },
       });
+      return {
+        ...message,
+        attachments: message.attachments.map(attachment => ({ ...attachment, viewedByMe: false })),
+      };
+    } catch (issue) {
+      if (storedImage) {
+        try {
+          await this.images.deleteMessageImage(storedImage.objectKey);
+        } catch {
+          this.logger.error('Failed to clean up a chat image after its message could not be saved.');
+        }
+      }
+      throw issue;
     }
-    return message;
   }
 
   async connectAction(userId: string, targetId: string, type: 'like' | 'pass') {

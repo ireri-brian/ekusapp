@@ -14,6 +14,10 @@ describe('ReleaseStorageService', () => {
     'S3_PUBLIC_BASE_URL_RELEASES',
     'S3_BUCKET_NAME',
     'S3_BUCKET_NAME_MEDIA',
+    'S3_ACCESS_KEY_ID',
+    'S3_SECRET_ACCESS_KEY',
+    'S3_ACCESS_KEY_ID_MEDIA',
+    'S3_SECRET_ACCESS_KEY_MEDIA',
   ] as const;
   const previousEnvironment = Object.fromEntries(
     environmentKeys.map(key => [key, process.env[key]]),
@@ -25,10 +29,14 @@ describe('ReleaseStorageService', () => {
     process.env.S3_ACCESS_KEY_ID_RELEASES = 'test-release-access-key';
     process.env.S3_SECRET_ACCESS_KEY_RELEASES = 'test-release-secret-key';
     process.env.S3_REGION_RELEASES = 'auto';
-    process.env.S3_ENDPOINT_RELEASES = 'https://t3.storage.dev';
-    process.env.S3_PUBLIC_BASE_URL_RELEASES = 'https://test-release-bucket.t3.storage.dev';
+    process.env.S3_ENDPOINT_RELEASES = 'https://test-account.r2.cloudflarestorage.com';
+    process.env.S3_PUBLIC_BASE_URL_RELEASES = 'https://releases.example.test';
     process.env.S3_BUCKET_NAME = 'test-essential-bucket';
     process.env.S3_BUCKET_NAME_MEDIA = 'test-social-bucket';
+    process.env.S3_ACCESS_KEY_ID = 'test-essential-access-key';
+    process.env.S3_SECRET_ACCESS_KEY = 'test-essential-secret-key';
+    process.env.S3_ACCESS_KEY_ID_MEDIA = 'test-media-access-key';
+    process.env.S3_SECRET_ACCESS_KEY_MEDIA = 'test-media-secret-key';
     send = jest.spyOn(S3Client.prototype, 'send').mockImplementation(async () => ({} as never));
   });
 
@@ -62,7 +70,7 @@ describe('ReleaseStorageService', () => {
     const release = await service.storeLatestAndroidApk(apkFile());
 
     expect(release).toMatchObject({
-      downloadUrl: 'https://test-release-bucket.t3.storage.dev/android/ekusa-latest.apk',
+      downloadUrl: 'https://releases.example.test/android/ekusa-latest.apk',
       fileName: 'ekusa-latest.apk',
       sizeBytes: 23,
     });
@@ -91,6 +99,23 @@ describe('ReleaseStorageService', () => {
       expect(send).not.toHaveBeenCalled();
     } finally {
       process.env.S3_BUCKET_NAME_RELEASES = 'test-release-bucket';
+    }
+  });
+
+  it.each([
+    ['S3_ACCESS_KEY_ID_RELEASES', 'S3_ACCESS_KEY_ID'],
+    ['S3_SECRET_ACCESS_KEY_RELEASES', 'S3_SECRET_ACCESS_KEY'],
+    ['S3_ACCESS_KEY_ID_RELEASES', 'S3_ACCESS_KEY_ID_MEDIA'],
+    ['S3_SECRET_ACCESS_KEY_RELEASES', 'S3_SECRET_ACCESS_KEY_MEDIA'],
+  ] as const)('rejects release credentials reused from %s', async (releaseKey, existingKey) => {
+    const previous = process.env[releaseKey];
+    process.env[releaseKey] = process.env[existingKey];
+    try {
+      await expect(service.getLatestAndroidApk()).rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) delete process.env[releaseKey];
+      else process.env[releaseKey] = previous;
     }
   });
 
