@@ -19,15 +19,17 @@ import {
   TextInput,
   useWindowDimensions,
   View,
+  type StyleProp,
   type ViewStyle,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { Socket } from 'socket.io-client';
 import { useFonts } from 'expo-font';
+import { BlurView } from 'expo-blur';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import * as Network from 'expo-network';
 import * as ImagePicker from 'expo-image-picker';
-import { api, resolveApiAssetUrl } from './src/api/client';
+import { ApiError, api, resolveApiAssetUrl } from './src/api/client';
 import { AuthProvider, useAuth } from './src/auth/AuthProvider';
 import type { UserProfile } from './src/auth/types';
 import { readThemePreference, writeThemePreference } from './src/theme/themeStore';
@@ -40,6 +42,7 @@ import {
 } from './src/chat/appearanceStore';
 import type { BubbleStyle, ChatAppearance, ChatColorPalette, ChatTheme, ChatWallpaperStyle } from './src/chat/appearanceStore';
 import { registerOfflineBackgroundSync, syncOfflineData } from './src/offline/sync';
+import { cacheMessageImage, readCachedMessageImage } from './src/chat/messageImageCache';
 
 const EKUSA_LOGO = Platform.OS === 'web'
   ? require('./assets/ekusa-logo.svg')
@@ -75,6 +78,8 @@ const iconFallbacks: Record<string, string> = {
   'image-off-outline': '▧',
   'image-plus-outline': '⊕',
   'image-multiple-outline': '▦',
+  'eye-outline': '◉',
+  'eye-off-outline': '⊘',
   'emoticon-outline': '☺',
   send: '➤',
   magnify: '⌕',
@@ -125,41 +130,44 @@ function PaperclipIcon({ size, color }: { size: number; color: string }) {
   );
 }
 
+function ViewOnceIcon({ size, active }: { size: number; active: boolean }) {
+  const color = active ? '#FFFFFF' : '#7DD3FC';
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Circle
+        cx={12}
+        cy={12}
+        r={9}
+        fill={active ? '#0284C7' : 'transparent'}
+        stroke={color}
+        strokeWidth={1.6}
+      />
+      <Path
+        d="M10.7 8.5 13 7v10m-2.5 0h5"
+        stroke={color}
+        strokeWidth={1.6}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 function ChatAppearanceIcon() {
   return (
     <View style={styles.threadThemeIcon} accessibilityElementsHidden importantForAccessibility="no">
-      <Svg width={34} height={34} viewBox="0 0 48 48">
-        <Rect x={1.5} y={1.5} width={45} height={45} rx={4.5} fill="#F7F7F7" stroke="#111111" strokeWidth={1.5} />
-        <Path d="M2.5 9.2V5.8a3.3 3.3 0 0 1 3.3-3.3h36.4a3.3 3.3 0 0 1 3.3 3.3v3.4Z" fill="#75C5E8" stroke="#111111" strokeWidth={1.5} />
-        <Path d="M2.5 9.2h43" stroke="#111111" strokeWidth={1.5} />
-        <Path d="M5.5 5.8h4.2" stroke="#111111" strokeWidth={1.4} strokeLinecap="round" />
-        <Circle cx={32} cy={5.8} r={1.3} fill="#24B86A" stroke="#111111" strokeWidth={0.7} />
-        <Circle cx={37.5} cy={5.8} r={1.3} fill="#F5C329" stroke="#111111" strokeWidth={0.7} />
-        <Circle cx={43} cy={5.8} r={1.3} fill="#F45A45" stroke="#111111" strokeWidth={0.7} />
+      <Svg width={34} height={34} viewBox="0 0 48 48" fill="none">
         <Path
-          d="M23.8 13.1c.4 1.5 1 2.1 2.5 2.5-1.5.4-2.1 1-2.5 2.5-.4-1.5-1-2.1-2.5-2.5 1.5-.4 2.1-1 2.5-2.5Z"
-          fill="#F5C329"
-          stroke="#111111"
-          strokeWidth={0.8}
+          d="M24 5C13.5 5 5 13.2 5 23.5S13.5 43 24 43h2.5a5.2 5.2 0 0 0 3.4-9.1 2.7 2.7 0 0 1 1.8-4.7h2.2c5.4 0 9.1-3.4 9.1-8.2C43 12 34.5 5 24 5Z"
+          fill="none"
+          stroke="#0284C7"
+          strokeWidth={2.5}
           strokeLinejoin="round"
         />
-        <Path
-          d="m18.7 20.4 2-4.5c.9-2 3.8-2 4.7 0l1.5 3.5 3.7 1.2c2.1.7 2.3 3.6.3 4.6l-3 1.5 2.6 3.4c1.4 1.8-.2 4.4-2.4 3.8l-4.3-1.3-3.2 1.8c-2 1.1-4.3-.5-4-2.7l.5-3.7-2.9-2.6c-1.7-1.6-.8-4.4 1.5-4.7Z"
-          fill="#F6C522"
-          stroke="#111111"
-          strokeWidth={1.2}
-          strokeLinejoin="round"
-        />
-        <Path
-          d="m19.2 31.7 13-14.2c1.1-1.2 3.8-3.4 4.9-2.3 1.1 1.1-1.1 3.8-2.3 4.9L20.7 33Z"
-          fill="#F2553F"
-          stroke="#111111"
-          strokeWidth={1.2}
-          strokeLinejoin="round"
-        />
-        <Path d="m19.2 31.7 3.1 2.9-2.6 2.7c-.9.9-2.4 1.3-4 1.4.1-1.6.5-3.1 1.4-4Z" fill="#4B4B4B" stroke="#111111" strokeWidth={1.2} strokeLinejoin="round" />
-        <Path d="m21.4 29.3 3.1 2.9-2.2 2.4-3.1-2.9Z" fill="#E8E8E8" stroke="#111111" strokeWidth={1} strokeLinejoin="round" />
-        <Path d="M9.3 29.4c.4 1.6 1 2.2 2.6 2.6-1.6.4-2.2 1-2.6 2.6-.4-1.6-1-2.2-2.6-2.6 1.6-.4 2.2-1 2.6-2.6ZM38.6 29.4c.4 1.6 1 2.2 2.6 2.6-1.6.4-2.2 1-2.6 2.6-.4-1.6-1-2.2-2.6-2.6 1.6-.4 2.2-1 2.6-2.6Z" fill="#F5C329" stroke="#111111" strokeWidth={0.9} strokeLinejoin="round" />
+        <Circle cx={15.5} cy={20} r={2.6} fill="#0284C7" />
+        <Circle cx={21} cy={13.5} r={2.6} fill="#38BDF8" />
+        <Circle cx={29} cy={14.5} r={2.6} fill="#0EA5E9" />
+        <Circle cx={35} cy={20} r={2.6} fill="#7DD3FC" />
       </Svg>
     </View>
   );
@@ -398,6 +406,17 @@ function bubbleShapeFor(style: BubbleStyle, mine = true): ViewStyle {
     return { borderRadius: 18, borderBottomRightRadius: mine ? 5 : 18, borderBottomLeftRadius: mine ? 18 : 5 };
   }
   return { borderRadius: 18, borderBottomRightRadius: 5, borderBottomLeftRadius: 5 };
+}
+
+function KeyboardAvoidingScreen({
+  children,
+  style,
+}: React.PropsWithChildren<{ style: StyleProp<ViewStyle> }>) {
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <SafeAreaView style={style}>{children}</SafeAreaView>
+    </KeyboardAvoidingView>
+  );
 }
 
 function AuthScreen() {
@@ -1079,7 +1098,7 @@ type ConversationPerson = {
 type ConversationItem = {
   id: string;
   participants: ConversationPerson[];
-  lastMessage: { text: string; createdAt: string } | null;
+  lastMessage: { text: string | null; createdAt: string; attachments?: { viewOnce: boolean }[] } | null;
   unreadCount: number;
 };
 
@@ -1153,14 +1172,19 @@ async function appendImageAsset(
   asset: ImagePicker.ImagePickerAsset,
   fallbackName: string,
 ) {
+  const fileName = (asset.fileName || fallbackName).toLowerCase();
+  const inferredMimeType = asset.mimeType
+    || asset.file?.type
+    || (fileName.endsWith('.png') ? 'image/png' : fileName.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
   if (Platform.OS === 'web') {
     let imageBlob: Blob;
     if (asset.file) {
-      imageBlob = asset.file;
+      imageBlob = asset.file.type ? asset.file : new Blob([asset.file], { type: inferredMimeType });
     } else {
       const response = await fetch(asset.uri);
       if (!response.ok) throw new Error('Unable to read the selected image.');
-      imageBlob = await response.blob();
+      const selectedBlob = await response.blob();
+      imageBlob = selectedBlob.type ? selectedBlob : new Blob([selectedBlob], { type: inferredMimeType });
     }
     formData.append(fieldName, imageBlob, asset.file?.name || fallbackName);
     return;
@@ -1171,7 +1195,7 @@ async function appendImageAsset(
   nativeFormData.append(fieldName, {
     uri: asset.uri,
     name: asset.fileName || fallbackName,
-    type: asset.mimeType || 'image/jpeg',
+    type: inferredMimeType,
   });
 }
 
@@ -1290,7 +1314,7 @@ function SocialPostViewerModal({
 
   return (
     <Modal visible={Boolean(postId)} animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={styles.modalScreen}>
+      <KeyboardAvoidingScreen style={styles.modalScreen}>
         <View style={styles.modalHeader}>
           <View>
             <Text style={styles.modalTitle}>Photo post</Text>
@@ -1300,7 +1324,7 @@ function SocialPostViewerModal({
         </View>
         {loading ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
         {post ? (
-          <ScrollView contentContainerStyle={styles.postViewerContent}>
+          <ScrollView contentContainerStyle={styles.postViewerContent} keyboardShouldPersistTaps="handled">
             <View style={styles.postViewerImageFrame}>
               {imageUri ? <Image source={{ uri: imageUri }} style={styles.postViewerImage} resizeMode="cover" /> : null}
               {post.images.length > 1 ? (
@@ -1336,7 +1360,7 @@ function SocialPostViewerModal({
           </ScrollView>
         ) : null}
         {error ? <Text accessibilityRole="alert" style={styles.inlineError}>{error}</Text> : null}
-      </SafeAreaView>
+      </KeyboardAvoidingScreen>
     </Modal>
   );
 }
@@ -1585,10 +1609,17 @@ type ThreadMessage = {
   id: string;
   conversationId?: string;
   senderId: string;
-  text: string;
+  text: string | null;
   createdAt: string;
   sender?: { id: string; username: string; profile: { displayName: string } | null };
-  receipts?: { userId: string; deliveredAt: string | null; readAt: string | null }[];
+  receipts?: { userId: string; deliveredAt: string | null; readAt: string | null; viewedAt?: string | null }[];
+  attachments?: {
+    id: string;
+    mimeType: string;
+    sizeBytes: number;
+    viewOnce: boolean;
+    viewedByMe: boolean;
+  }[];
   deliveryState?: 'sending';
 };
 
@@ -1615,6 +1646,169 @@ function mergeMessageReceipt(
       ? receipts.map(receipt => receipt.userId === userId ? nextReceipt : receipt)
       : [...receipts, nextReceipt],
   };
+}
+
+function bytesToImageDataUri(bytes: Uint8Array, mimeType: string) {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
+    throw new Error('The server returned an unsupported image format.');
+  }
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const chunks: string[] = [];
+  const chunkSize = 3 * 8192;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    const end = Math.min(offset + chunkSize, bytes.length);
+    let encoded = '';
+    for (let index = offset; index < end; index += 3) {
+      const first = bytes[index];
+      const second = bytes[index + 1];
+      const third = bytes[index + 2];
+      encoded += alphabet[first >> 2];
+      encoded += alphabet[((first & 3) << 4) | ((second ?? 0) >> 4)];
+      encoded += second === undefined ? '=' : alphabet[((second & 15) << 2) | ((third ?? 0) >> 6)];
+      encoded += third === undefined ? '=' : alphabet[third & 63];
+    }
+    chunks.push(encoded);
+  }
+  return `data:${mimeType};base64,${chunks.join('')}`;
+}
+
+function ChatMessageAttachment({
+  userId,
+  conversationId,
+  attachment,
+  isMine,
+  onViewOnceOpened,
+}: {
+  userId: string;
+  conversationId: string;
+  attachment: NonNullable<ThreadMessage['attachments']>[number];
+  isMine: boolean;
+  onViewOnceOpened: () => void;
+}) {
+  const [imageUri, setImageUri] = useState<string | null>(null);
+  const [viewOnceUri, setViewOnceUri] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [openingViewOnce, setOpeningViewOnce] = useState(false);
+  const [imageError, setImageError] = useState('');
+
+  useEffect(() => {
+    if (attachment.viewOnce) return;
+    let active = true;
+    let dispose: (() => void) | undefined;
+    async function loadImage() {
+      setLoading(true);
+      setImageError('');
+      try {
+        let cached: { uri: string; dispose?: () => void } | null = null;
+        try {
+          cached = await readCachedMessageImage(userId, attachment.id);
+        } catch {
+          if (active) setImageError('This image could not be checked in local storage.');
+        }
+        if (cached) {
+          if (active) {
+            dispose = cached.dispose;
+            setImageUri(cached.uri);
+          } else {
+            cached.dispose?.();
+          }
+          return;
+        }
+
+        const downloaded = await api.downloadAsset(
+          `/conversations/${conversationId}/attachments/${attachment.id}`,
+        );
+        if (!active) return;
+        try {
+          const saved = await cacheMessageImage(userId, attachment.id, downloaded.bytes, downloaded.contentType);
+          if (active) {
+            dispose = saved.dispose;
+            setImageUri(saved.uri);
+          } else {
+            saved.dispose?.();
+          }
+        } catch {
+          setImageUri(bytesToImageDataUri(downloaded.bytes, downloaded.contentType));
+          setImageError('This image could not be saved for offline viewing.');
+        }
+      } catch (issue) {
+        if (active) setImageError(issue instanceof Error ? issue.message : 'Unable to load this image.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void loadImage();
+    return () => {
+      active = false;
+      dispose?.();
+    };
+  }, [attachment.id, attachment.viewOnce, conversationId, userId]);
+
+  async function openViewOnceImage() {
+    if (isMine || attachment.viewedByMe || openingViewOnce) return;
+    setOpeningViewOnce(true);
+    setImageError('');
+    try {
+      const downloaded = await api.downloadAsset(
+        `/conversations/${conversationId}/attachments/${attachment.id}`,
+      );
+      if (!downloaded.viewOnceConsumed) throw new Error('This image could not be opened.');
+      setViewOnceUri(bytesToImageDataUri(downloaded.bytes, downloaded.contentType));
+      onViewOnceOpened();
+    } catch (issue) {
+      if (issue instanceof ApiError && issue.status === 410) onViewOnceOpened();
+      setImageError(issue instanceof Error ? issue.message : 'Unable to open this image.');
+    } finally {
+      setOpeningViewOnce(false);
+    }
+  }
+
+  if (attachment.viewOnce) {
+    return (
+      <View style={styles.chatAttachmentContainer}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={isMine ? 'View-once image sent' : attachment.viewedByMe ? 'View-once image already opened' : 'Open view-once image'}
+          disabled={isMine || attachment.viewedByMe || openingViewOnce}
+          onPress={() => void openViewOnceImage()}
+          style={styles.viewOnceMessageButton}
+        >
+          <AppIcon name={attachment.viewedByMe ? 'eye-off-outline' : 'image-outline'} size={20} color="#7DD3FC" />
+          <Text style={styles.viewOnceMessageText}>
+            {openingViewOnce ? 'Opening…' : isMine ? 'View-once image sent' : attachment.viewedByMe ? 'Photo already opened' : 'Open photo once'}
+          </Text>
+        </Pressable>
+        {imageError ? <Text style={styles.chatAttachmentError}>{imageError}</Text> : null}
+        <Modal
+          visible={Boolean(viewOnceUri)}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setViewOnceUri(null)}
+        >
+          <View style={styles.viewOnceViewer}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close view-once image"
+              onPress={() => setViewOnceUri(null)}
+              style={styles.viewOnceClose}
+            >
+              <AppIcon name="close" size={24} color="#FFFFFF" />
+            </Pressable>
+            {viewOnceUri ? <Image source={{ uri: viewOnceUri }} style={styles.viewOnceImage} resizeMode="contain" /> : null}
+            <Text style={styles.viewOnceViewerLabel}>View once · close to finish viewing</Text>
+          </View>
+        </Modal>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.chatAttachmentContainer}>
+      {imageUri ? <Image source={{ uri: imageUri }} style={styles.chatAttachmentImage} resizeMode="cover" /> : null}
+      {loading && !imageUri ? <ActivityIndicator color="#7DD3FC" /> : null}
+      {imageError ? <Text style={styles.chatAttachmentError}>{imageError}</Text> : null}
+    </View>
+  );
 }
 
 function formatPresence(presence?: PresenceState): string {
@@ -1707,7 +1901,7 @@ function ProfileDetailsModal({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={styles.modalScreen}>
+      <KeyboardAvoidingScreen style={styles.modalScreen}>
         <View style={styles.modalHeader}>
           <Text style={styles.modalTitle}>Edit bio and links</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Close profile editor" onPress={onClose} style={styles.modalClose}>
@@ -1766,7 +1960,7 @@ function ProfileDetailsModal({
             <Text style={styles.authSubmitText}>{busy ? 'Saving…' : 'Save profile'}</Text>
           </Pressable>
         </ScrollView>
-      </SafeAreaView>
+      </KeyboardAvoidingScreen>
     </Modal>
   );
 }
@@ -1804,6 +1998,9 @@ function MessagesScreen({
   const [threadSearchOpen, setThreadSearchOpen] = useState(false);
   const [threadSearchQuery, setThreadSearchQuery] = useState('');
   const [threadText, setThreadText] = useState('');
+  const [pendingImage, setPendingImage] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [viewOnce, setViewOnce] = useState(false);
+  const [imagePreviewOpen, setImagePreviewOpen] = useState(false);
   const [threadBusy, setThreadBusy] = useState(false);
   const [threadError, setThreadError] = useState('');
   const [threadSettingsOpen, setThreadSettingsOpen] = useState(false);
@@ -2019,6 +2216,8 @@ function MessagesScreen({
         appearanceLoadError = issue instanceof Error ? issue.message : 'Unable to load this chat appearance.';
       }
       setPickerOpen(false);
+      setPendingImage(null);
+      setViewOnce(false);
       setThread({ id: conversation.id, person });
       setThreadSettingsOpen(false);
       setThreadAppearance(appearance);
@@ -2194,26 +2393,78 @@ function MessagesScreen({
     }
   }
 
+  async function chooseMessageImage() {
+    if (threadBusy) return;
+    setThreadError('');
+    try {
+      if (Platform.OS !== 'web') {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) throw new Error('Allow photo access to attach an image.');
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.8,
+        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+      });
+      if (!result.canceled) {
+        setPendingImage(result.assets[0]);
+        setViewOnce(false);
+        setImagePreviewOpen(false);
+      }
+    } catch (issue) {
+      setThreadError(issue instanceof Error ? issue.message : 'Unable to select an image.');
+    }
+  }
+
+  function markAttachmentViewed(messageId: string, attachmentId: string) {
+    if (!thread) return;
+    const updatedMessages = updateThreadMessages(current => current.map(message => (
+      message.id === messageId
+        ? {
+            ...message,
+            attachments: message.attachments?.map(attachment => (
+              attachment.id === attachmentId ? { ...attachment, viewedByMe: true } : attachment
+            )),
+          }
+        : message
+    )));
+    void api.persistResponse(`/conversations/${thread.id}/messages`, updatedMessages);
+  }
+
   async function sendThreadMessage() {
     const text = threadText.trim();
-    if (!thread || !text || threadBusy) return;
+    const imageToSend = pendingImage;
+    const sendViewOnce = viewOnce && Boolean(imageToSend);
+    if (!thread || (!text && !imageToSend) || threadBusy) return;
     stopTyping();
-    const optimisticId = `pending-${Date.now()}`;
-    const optimisticMessage: ThreadMessage = {
-      id: optimisticId,
-      senderId: currentUserId,
-      text,
-      createdAt: new Date().toISOString(),
-      deliveryState: 'sending',
-    };
+    const optimisticId = imageToSend ? null : `pending-${Date.now()}`;
+    if (optimisticId) {
+      updateThreadMessages(current => [...current, {
+        id: optimisticId,
+        senderId: currentUserId,
+        text,
+        createdAt: new Date().toISOString(),
+        deliveryState: 'sending',
+      }]);
+    }
     setThreadBusy(true);
     setThreadError('');
-    updateThreadMessages(current => [...current, optimisticMessage]);
     try {
+      let body: FormData | string;
+      if (imageToSend) {
+        const formData = new FormData();
+        formData.append('conversationId', thread.id);
+        if (text) formData.append('text', text);
+        formData.append('viewOnce', String(sendViewOnce));
+        await appendImageAsset(formData, 'file', imageToSend, 'message-image.jpg');
+        body = formData;
+      } else {
+        body = JSON.stringify({ conversationId: thread.id, text });
+      }
       const sent = await api.request<ThreadMessage>('/messages', {
         method: 'POST',
-        body: JSON.stringify({ conversationId: thread.id, text }),
-      });
+        body,
+      }, imageToSend ? { timeoutMs: 60_000 } : {});
       const updatedMessages = updateThreadMessages(current => {
         const existing = current.find(message => message.id === sent.id);
         return [
@@ -2223,9 +2474,12 @@ function MessagesScreen({
       });
       await api.persistResponse(`/conversations/${thread.id}/messages`, updatedMessages);
       setThreadText(current => current.trim() === text ? '' : current);
+      setPendingImage(current => current === imageToSend ? null : current);
+      setViewOnce(false);
+      setImagePreviewOpen(false);
       void loadInbox();
     } catch (issue) {
-      updateThreadMessages(current => current.filter(message => message.id !== optimisticId));
+      if (optimisticId) updateThreadMessages(current => current.filter(message => message.id !== optimisticId));
       setThreadError(issue instanceof Error ? issue.message : 'Unable to send your message.');
     } finally {
       setThreadBusy(false);
@@ -2256,7 +2510,7 @@ function MessagesScreen({
   const normalizedThreadSearch = threadSearchQuery.trim().toLowerCase();
   const visibleThreadMessages = [...threadMessages]
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .filter(message => !normalizedThreadSearch || message.text.toLowerCase().includes(normalizedThreadSearch));
+    .filter(message => !normalizedThreadSearch || (message.text || '').toLowerCase().includes(normalizedThreadSearch));
   const renderColorControl = ({ key, label }: { key: keyof ChatColorPalette; label: string }) => (
     <View key={key} style={styles.chatColorField}>
       <Text style={styles.chatColorLabel}>{label}</Text>
@@ -2363,7 +2617,12 @@ function MessagesScreen({
                       style={[styles.presenceDot, (presence?.online || isTyping) && styles.presenceDotOnline]}
                     />
                     <Text numberOfLines={1} style={[styles.cardBody, isTyping && styles.typingPresenceText]}>
-                      {isTyping ? 'Typing…' : conversation.lastMessage?.text || 'Start a conversation'}
+                      {isTyping
+                        ? 'Typing…'
+                        : conversation.lastMessage?.text
+                          || (conversation.lastMessage?.attachments?.length
+                            ? conversation.lastMessage.attachments.some(attachment => attachment.viewOnce) ? 'View-once photo' : 'Photo'
+                            : 'Start a conversation')}
                     </Text>
                   </Pressable>
                 </View>
@@ -2391,7 +2650,7 @@ function MessagesScreen({
         <ForumSection />
       ) : <AnnouncementsSection />}
       <Modal visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
-        <SafeAreaView style={styles.modalScreen}>
+        <KeyboardAvoidingScreen style={styles.modalScreen}>
           <View style={styles.modalHeader}>
             <View>
               <Text style={styles.modalTitle}>New conversation</Text>
@@ -2417,7 +2676,7 @@ function MessagesScreen({
           </View>
           {pickerError ? <Text accessibilityRole="alert" style={styles.inlineError}>{pickerError}</Text> : null}
           {loadingPeople ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
-          <ScrollView contentContainerStyle={[styles.listContent, styles.seamlessListContent]}>
+          <ScrollView contentContainerStyle={[styles.listContent, styles.seamlessListContent]} keyboardShouldPersistTaps="handled">
             {!loadingPeople && people.map(person => (
               <Pressable
                 key={person.id}
@@ -2449,7 +2708,7 @@ function MessagesScreen({
               </View>
             ) : null}
           </ScrollView>
-        </SafeAreaView>
+        </KeyboardAvoidingScreen>
       </Modal>
       <MemberProfileModal
         userId={selectedProfileId}
@@ -2464,11 +2723,13 @@ function MessagesScreen({
         animationType="slide"
         onRequestClose={() => {
           setThread(null);
+          setPendingImage(null);
+          setViewOnce(false);
           setThreadSearchOpen(false);
           setThreadSearchQuery('');
         }}
       >
-        <SafeAreaView style={styles.modalScreen}>
+        <KeyboardAvoidingScreen style={styles.modalScreen}>
           <View style={styles.threadModalHeader}>
             <View style={styles.threadHeading}>
               <Pressable
@@ -2476,6 +2737,8 @@ function MessagesScreen({
                 accessibilityLabel="Back to messages"
                 onPress={() => {
                   setThread(null);
+                  setPendingImage(null);
+                  setViewOnce(false);
                   setThreadSearchOpen(false);
                   setThreadSearchQuery('');
                 }}
@@ -2496,6 +2759,8 @@ function MessagesScreen({
                   if (!thread) return;
                   const personId = thread.person.id;
                   setThread(null);
+                  setPendingImage(null);
+                  setViewOnce(false);
                   setSelectedProfileId(personId);
                 }}
                 style={styles.threadHeadingText}
@@ -2742,10 +3007,11 @@ function MessagesScreen({
                 {activeWallpaperSource && threadAppearance.wallpaperDim > 0 ? (
                   <View pointerEvents="none" style={[styles.wallpaperDimmerOverlay, { backgroundColor: `rgba(0,0,0,${threadAppearance.wallpaperDim})` }]} />
                 ) : null}
-                <KeyboardAvoidingView style={styles.threadContent} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+                <View style={styles.threadContent}>
                   <ScrollView
                     style={styles.threadMessageList}
                     contentContainerStyle={[styles.threadMessages, normalizedThreadSearch && styles.threadSearchResults]}
+                    keyboardShouldPersistTaps="handled"
                   >
                     {visibleThreadMessages.length ? visibleThreadMessages.map(message => {
                       const mine = message.senderId === currentUserId;
@@ -2760,7 +3026,21 @@ function MessagesScreen({
                               : { alignSelf: 'flex-start', backgroundColor: activeChatTheme.incoming, borderWidth: 1, borderColor: activeChatTheme.incomingBorder },
                           ]}
                         >
-                          <Text style={[styles.messageText, { color: mine ? activeChatTheme.outgoingText : activeChatTheme.incomingText }]}>{message.text}</Text>
+                          {thread ? message.attachments?.map(attachment => (
+                            <ChatMessageAttachment
+                              key={attachment.id}
+                              userId={currentUserId}
+                              conversationId={thread.id}
+                              attachment={attachment}
+                              isMine={mine}
+                              onViewOnceOpened={() => markAttachmentViewed(message.id, attachment.id)}
+                            />
+                          )) : null}
+                          {message.text ? (
+                            <Text style={[styles.messageText, { color: mine ? activeChatTheme.outgoingText : activeChatTheme.incomingText }]}>
+                              {message.text}
+                            </Text>
+                          ) : null}
                           <View style={styles.messageMeta}>
                             <Text style={[styles.messageTime, { color: mine ? activeChatTheme.outgoingMeta : activeChatTheme.incomingMeta }]}>
                               {new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
@@ -2782,35 +3062,159 @@ function MessagesScreen({
                     )}
                   </ScrollView>
                   <View style={styles.threadComposerDock}>
-                    <View style={styles.threadComposerPill}>
-                      <AppIcon name="emoticon-outline" size={23} color="#C6D0D5" accessibilityElementsHidden importantForAccessibility="no" />
-                      <TextInput
-                        value={threadText}
-                        onChangeText={updateThreadText}
-                        placeholder="Write a message…"
-                        placeholderTextColor="#AAB6BA"
-                        style={styles.threadComposerInput}
-                        multiline
-                        maxLength={4000}
-                      />
+                    {pendingImage ? (
+                      <Modal
+                        visible={imagePreviewOpen}
+                        transparent
+                        animationType="fade"
+                        onRequestClose={() => setImagePreviewOpen(false)}
+                      >
+                        <KeyboardAvoidingView
+                          style={{ flex: 1 }}
+                          behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined}
+                        >
+                          <View style={styles.fullscreenAttachmentViewer}>
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel="Close image preview"
+                              onPress={() => setImagePreviewOpen(false)}
+                              style={styles.fullscreenAttachmentClose}
+                            >
+                              <AppIcon name="close" size={22} color="#FFFFFF" />
+                            </Pressable>
+                            <Image
+                              accessibilityLabel={pendingImage.fileName || 'Selected image'}
+                              source={{ uri: pendingImage.uri }}
+                              style={styles.fullscreenAttachmentImage}
+                              resizeMode="contain"
+                            />
+                            <View style={styles.fullscreenAttachmentFooter}>
+                              <Text style={styles.fullscreenAttachmentLabel} numberOfLines={1}>
+                                {pendingImage.fileName || 'Image preview'}
+                              </Text>
+                              {threadError ? (
+                                <Text accessibilityRole="alert" style={styles.fullscreenAttachmentError}>
+                                  {threadError}
+                                </Text>
+                              ) : null}
+                              <View style={styles.fullscreenAttachmentComposerRow}>
+                                <Pressable
+                                  accessibilityRole="button"
+                                  accessibilityLabel={viewOnce ? 'Turn off view once' : 'Send image with view once'}
+                                  accessibilityState={{ selected: viewOnce, disabled: threadBusy }}
+                                  disabled={threadBusy}
+                                  onPress={() => setViewOnce(current => !current)}
+                                  style={[styles.viewOnceToggle, viewOnce && styles.viewOnceToggleSelected]}
+                                >
+                                  <ViewOnceIcon size={22} active={viewOnce} />
+                                </Pressable>
+                                <View style={styles.fullscreenCaptionPill}>
+                                  <TextInput
+                                    value={threadText}
+                                    onChangeText={updateThreadText}
+                                    placeholder="Add a caption…"
+                                    placeholderTextColor="#94A3B8"
+                                    style={styles.fullscreenCaptionInput}
+                                    multiline
+                                    maxLength={4000}
+                                  />
+                                </View>
+                                <Pressable
+                                  accessibilityRole="button"
+                                  accessibilityLabel="Send image"
+                                  accessibilityState={{ disabled: threadBusy || (!threadText.trim() && !pendingImage) }}
+                                  disabled={threadBusy || (!threadText.trim() && !pendingImage)}
+                                  onPress={() => void sendThreadMessage()}
+                                  style={[
+                                    styles.fullscreenSendButton,
+                                    (threadBusy || (!threadText.trim() && !pendingImage)) && styles.threadSendButtonDisabled,
+                                  ]}
+                                >
+                                  {threadBusy
+                                    ? <ActivityIndicator color="#FFFFFF" />
+                                    : <AppIcon name="send" size={20} color="#FFFFFF" />}
+                                </Pressable>
+                              </View>
+                            </View>
+                          </View>
+                        </KeyboardAvoidingView>
+                      </Modal>
+                    ) : null}
+                    <View style={styles.threadComposerRow}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Attach an image"
+                        disabled={threadBusy}
+                        onPress={() => void chooseMessageImage()}
+                        style={styles.threadAttachButton}
+                      >
+                        <PaperclipIcon size={21} color="#7DD3FC" />
+                      </Pressable>
+                      <View style={[styles.threadComposerPill, pendingImage && styles.threadComposerPillWithAttachment]}>
+                        {pendingImage ? (
+                          <View style={styles.pendingMessageImage}>
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel="Preview attached image full screen"
+                              accessibilityHint="Opens a full-screen image preview."
+                              onPress={() => setImagePreviewOpen(true)}
+                              style={styles.pendingMessageImagePreviewButton}
+                            >
+                              <Image
+                                source={{ uri: pendingImage.uri }}
+                                style={styles.pendingMessageImagePreview}
+                                resizeMode="cover"
+                              />
+                            </Pressable>
+                            <Text style={styles.pendingMessageImageName} numberOfLines={1}>
+                              {pendingImage.fileName || 'Image attached'}
+                            </Text>
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel="Remove attached image"
+                              disabled={threadBusy}
+                              onPress={() => {
+                                setPendingImage(null);
+                                setViewOnce(false);
+                                setImagePreviewOpen(false);
+                              }}
+                              style={styles.removePendingImage}
+                            >
+                              <AppIcon name="close" size={18} color="#FFFFFF" />
+                            </Pressable>
+                          </View>
+                        ) : null}
+                        <View style={styles.threadComposerInputRow}>
+                          <AppIcon name="emoticon-outline" size={20} color="#C6D0D5" accessibilityElementsHidden importantForAccessibility="no" />
+                          <TextInput
+                            value={threadText}
+                            onChangeText={updateThreadText}
+                            placeholder="Write a message…"
+                            placeholderTextColor="#AAB6BA"
+                            style={styles.threadComposerInput}
+                            multiline
+                            maxLength={4000}
+                          />
+                        </View>
+                      </View>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Send message"
+                        disabled={threadBusy || (!threadText.trim() && !pendingImage)}
+                        onPress={() => void sendThreadMessage()}
+                        style={[styles.threadSendButton, (threadBusy || (!threadText.trim() && !pendingImage)) && styles.threadSendButtonDisabled]}
+                      >
+                        {threadBusy
+                          ? <ActivityIndicator color="#FFFFFF" />
+                          : <AppIcon name="send" size={23} color="#FFFFFF" />}
+                      </Pressable>
                     </View>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Send message"
-                      disabled={threadBusy || !threadText.trim()}
-                      onPress={() => void sendThreadMessage()}
-                      style={[styles.threadSendButton, (threadBusy || !threadText.trim()) && styles.threadSendButtonDisabled]}
-                    >
-                      {threadBusy
-                        ? <ActivityIndicator color="#FFFFFF" />
-                        : <AppIcon name="send" size={23} color="#FFFFFF" />}
-                    </Pressable>
                   </View>
-                </KeyboardAvoidingView>
+                </View>
               </View>
             </>
           )}
-        </SafeAreaView>
+        </KeyboardAvoidingScreen>
       </Modal>
     </View>
   );
@@ -3103,12 +3507,12 @@ function ForumSection() {
       </ScrollView>
 
       <Modal visible={createOpen} animationType="slide" onRequestClose={() => setCreateOpen(false)}>
-        <SafeAreaView style={styles.modalScreen}>
+        <KeyboardAvoidingScreen style={styles.modalScreen}>
           <View style={styles.modalHeader}>
             <View><Text style={styles.modalTitle}>Start a discussion</Text><Text style={styles.modalSubtitle}>Share a question, idea or update</Text></View>
             <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setCreateOpen(false)} style={styles.modalClose}><Text style={styles.modalCloseText}>×</Text></Pressable>
           </View>
-          <ScrollView contentContainerStyle={styles.forumForm}>
+          <ScrollView contentContainerStyle={styles.forumForm} keyboardShouldPersistTaps="handled">
             {formError ? <Text accessibilityRole="alert" style={styles.inlineError}>{formError}</Text> : null}
             <Text style={styles.formLabel}>Category</Text>
             <View style={styles.forumCategoryOptions}>
@@ -3124,17 +3528,17 @@ function ForumSection() {
               {publishing ? <ActivityIndicator color={colors.white} /> : <Text style={styles.authSubmitText}>Publish discussion</Text>}
             </Pressable>
           </ScrollView>
-        </SafeAreaView>
+        </KeyboardAvoidingScreen>
       </Modal>
 
       <Modal visible={Boolean(activePost)} animationType="slide" onRequestClose={() => setActivePost(null)}>
-        <SafeAreaView style={styles.modalScreen}>
+        <KeyboardAvoidingScreen style={styles.modalScreen}>
           <View style={styles.modalHeader}>
             <View><Text style={styles.modalTitle}>Discussion</Text><Text style={styles.modalSubtitle}>Replies from the EKUSA community</Text></View>
             <Pressable accessibilityRole="button" accessibilityLabel="Close discussion" onPress={() => setActivePost(null)} style={styles.modalClose}><Text style={styles.modalCloseText}>×</Text></Pressable>
           </View>
           {activePost ? (
-            <ScrollView contentContainerStyle={styles.forumList}>
+            <ScrollView contentContainerStyle={styles.forumList} keyboardShouldPersistTaps="handled">
               <View style={styles.forumPostCard}>
                 <View style={styles.forumPostHeader}>
                   <Avatar name={displayAuthor(activePost.author)} size={40} uri={activePost.author.profile?.avatarUrl} />
@@ -3161,15 +3565,13 @@ function ForumSection() {
               {!commentsLoading && !comments.length && !commentsError ? <Text style={styles.emptyText}>No replies yet. Start the conversation.</Text> : null}
             </ScrollView>
           ) : null}
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <View style={styles.messageComposer}>
-              <TextInput value={commentText} onChangeText={setCommentText} placeholder="Write a reply…" placeholderTextColor={colors.muted} style={styles.composerInput} multiline maxLength={2000} />
-              <Pressable accessibilityRole="button" accessibilityLabel="Send reply" disabled={sendingComment || !commentText.trim()} onPress={() => void submitComment()} style={[styles.sendButton, (sendingComment || !commentText.trim()) && styles.buttonDisabled]}>
-                {sendingComment ? <ActivityIndicator color={colors.white} /> : <Text style={styles.sendButtonText}>➤</Text>}
-              </Pressable>
-            </View>
-          </KeyboardAvoidingView>
-        </SafeAreaView>
+          <View style={styles.messageComposer}>
+            <TextInput value={commentText} onChangeText={setCommentText} placeholder="Write a reply…" placeholderTextColor={colors.muted} style={styles.composerInput} multiline maxLength={2000} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Send reply" disabled={sendingComment || !commentText.trim()} onPress={() => void submitComment()} style={[styles.sendButton, (sendingComment || !commentText.trim()) && styles.buttonDisabled]}>
+              {sendingComment ? <ActivityIndicator color={colors.white} /> : <Text style={styles.sendButtonText}>➤</Text>}
+            </Pressable>
+          </View>
+        </KeyboardAvoidingScreen>
       </Modal>
     </View>
   );
@@ -3270,6 +3672,22 @@ function EventsScreen() {
         ) : null}
       </ScrollView>
     </View>
+  );
+}
+
+function ConnectGlassBackdrop({ intensity = 34 }: { intensity?: number }) {
+  return (
+    <>
+      <BlurView
+        pointerEvents="none"
+        tint={darkThemeActive ? 'dark' : 'light'}
+        intensity={intensity}
+        blurMethod={Platform.OS === 'android' ? 'dimezisBlurViewSdk31Plus' : undefined}
+        style={styles.connectGlassBlur}
+      />
+      <View pointerEvents="none" style={styles.connectGlassTint} />
+      <View pointerEvents="none" style={styles.connectGlassHighlight} />
+    </>
   );
 }
 
@@ -3572,6 +3990,9 @@ function ProfileScreen({
           <>
             <ScreenHeader title="Connect" subtitle="Your EKUSA social hub" />
             <View style={styles.connectHero}>
+              <View pointerEvents="none" style={styles.connectHeroGlowTop} />
+              <View pointerEvents="none" style={styles.connectHeroGlowBottom} />
+              <ConnectGlassBackdrop intensity={42} />
               <View style={styles.connectHeroMark}>
                 <AppIcon name="account-group-outline" size={24} color={colors.deep} />
                 <Text style={styles.connectHeroEyebrow}>EKUSA SOCIAL</Text>
@@ -3602,6 +4023,7 @@ function ProfileScreen({
             </View>
             {error ? <Text accessibilityRole="alert" style={styles.inlineError}>{error}</Text> : null}
             <View style={styles.connectSectionCard}>
+              <ConnectGlassBackdrop />
               <View style={styles.profileSectionHeader}>
                 <View>
                   <Text style={styles.profileSectionTitle}>Status updates</Text>
@@ -3647,6 +4069,7 @@ function ProfileScreen({
             </View>
 
             <View style={styles.connectSectionCard}>
+              <ConnectGlassBackdrop />
               <View style={styles.profileSectionHeader}>
                 <View>
                   <Text style={styles.profileSectionTitle}>Community posts</Text>
@@ -3669,6 +4092,7 @@ function ProfileScreen({
             </View>
 
             <View style={styles.connectSectionCard}>
+              <ConnectGlassBackdrop />
               <View style={styles.profileSectionHeader}>
                 <View>
                   <Text style={styles.profileSectionTitle}>Discover people</Text>
@@ -3691,7 +4115,7 @@ function ProfileScreen({
               </View>
               {discoverLoading ? <ActivityIndicator color={colors.deep} style={styles.inboxLoader} /> : null}
               {!discoverLoading && discoverUsers.map(user => (
-                <View key={user.id} style={styles.discoverPersonRow}>
+                <View key={user.id} style={[styles.discoverPersonRow, styles.connectDiscoverPersonRow]}>
                   <Pressable accessibilityRole="button" accessibilityLabel={`View ${user.profile?.displayName || user.username}'s profile`} onPress={() => setSelectedProfileId(user.id)} style={styles.discoverPersonIdentity}>
                     <Avatar size={44} name={user.profile?.displayName || user.username} uri={user.profile?.avatarUrl} />
                     <View style={styles.discoverPersonInfo}>
@@ -3703,7 +4127,7 @@ function ProfileScreen({
                     accessibilityRole="button"
                     disabled={Boolean(busyFollowId) || user.isFriend}
                     onPress={() => void toggleFollow(user)}
-                    style={[styles.followButton, user.isFollowing && styles.followButtonFollowing, user.isFriend && styles.friendButton]}
+                    style={[styles.followButton, styles.connectFollowButton, user.isFollowing && styles.followButtonFollowing, user.isFriend && styles.friendButton]}
                   >
                     <Text style={[styles.followButtonText, user.isFollowing && styles.followButtonFollowingText, user.isFriend && styles.friendButtonText]}>
                       {busyFollowId === user.id ? '…' : user.isFriend ? 'Friends' : user.isFollowing ? 'Following' : user.isFollowedBy ? 'Follow back' : 'Follow'}
@@ -3777,12 +4201,16 @@ function ProfileScreen({
       </ScrollView>
 
       <Modal visible={statusComposerOpen} animationType="slide" onRequestClose={() => setStatusComposerOpen(false)}>
-        <SafeAreaView style={styles.modalScreen}>
+        <KeyboardAvoidingScreen style={styles.modalScreen}>
           <View style={styles.modalHeader}>
             <View><Text style={styles.modalTitle}>Share a status</Text><Text style={styles.modalSubtitle}>Photo or text · expires after 24 hours</Text></View>
             <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setStatusComposerOpen(false)} style={styles.modalClose}><Text style={styles.modalCloseText}>×</Text></Pressable>
           </View>
-          <View style={styles.statusComposerContent}>
+          <ScrollView
+            contentContainerStyle={styles.statusComposerContent}
+            keyboardShouldPersistTaps="handled"
+            style={{ flex: 1 }}
+          >
             {statusImageAsset ? (
               <View style={styles.statusImagePreviewFrame}>
                 <Image source={{ uri: statusImageAsset.uri }} style={styles.statusImagePreview} resizeMode="cover" />
@@ -3809,17 +4237,17 @@ function ProfileScreen({
               <Text style={styles.authSubmitText}>{statusBusy ? 'Sharing…' : 'Share status'}</Text>
             </Pressable>
             {error ? <Text accessibilityRole="alert" style={styles.inlineError}>{error}</Text> : null}
-          </View>
-        </SafeAreaView>
+          </ScrollView>
+        </KeyboardAvoidingScreen>
       </Modal>
 
       <Modal visible={postComposerOpen} animationType="slide" onRequestClose={() => setPostComposerOpen(false)}>
-        <SafeAreaView style={styles.modalScreen}>
+        <KeyboardAvoidingScreen style={styles.modalScreen}>
           <View style={styles.modalHeader}>
             <View><Text style={styles.modalTitle}>Create a photo post</Text><Text style={styles.modalSubtitle}>Share up to 3 images with everyone on EKUSA</Text></View>
             <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setPostComposerOpen(false)} style={styles.modalClose}><Text style={styles.modalCloseText}>×</Text></Pressable>
           </View>
-          <ScrollView contentContainerStyle={styles.postComposerContent}>
+          <ScrollView contentContainerStyle={styles.postComposerContent} keyboardShouldPersistTaps="handled">
             {postImageAssets.length ? (
               <View style={styles.postPreviewRow}>
                 {postImageAssets.map((asset, index) => (
@@ -3851,7 +4279,7 @@ function ProfileScreen({
             </Pressable>
             {error ? <Text accessibilityRole="alert" style={styles.inlineError}>{error}</Text> : null}
           </ScrollView>
-        </SafeAreaView>
+        </KeyboardAvoidingScreen>
       </Modal>
 
       <SocialPostViewerModal postId={selectedPostId} onClose={() => setSelectedPostId(null)} />
@@ -4154,7 +4582,7 @@ function AuthenticatedApp() {
   if (profile.status !== 'VERIFIED') return <PendingMembershipScreen profile={profile} />;
 
   return (
-    <SafeAreaView style={styles.app}>
+    <KeyboardAvoidingScreen style={styles.app}>
       <MessagingSocketContext.Provider value={{ socket: liveSocket, error: liveSocketError, presenceByUser }}>
         <SettingsNavigationContext.Provider value={() => setTab('Settings')}>
         <StatusBar barStyle={darkMode ? 'light-content' : 'dark-content'} />
@@ -4241,7 +4669,7 @@ function AuthenticatedApp() {
         </View>
         </SettingsNavigationContext.Provider>
       </MessagingSocketContext.Provider>
-    </SafeAreaView>
+    </KeyboardAvoidingScreen>
   );
 }
 
@@ -4432,7 +4860,7 @@ function createStyles() {
   threadHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   threadHeaderButton: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
   threadHeaderButtonActive: { opacity: 0.72 },
-  threadThemeIcon: { width: 34, height: 34, borderRadius: 7, backgroundColor: colors.white },
+  threadThemeIcon: { width: 34, height: 34, borderRadius: 7, backgroundColor: 'transparent' },
   threadSearchBar: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 9, marginHorizontal: 16, marginTop: 10, marginBottom: 8, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: '#475569', backgroundColor: '#334155' },
   threadSearchInput: { flex: 1, minWidth: 0, minHeight: 42, color: '#F8FAFC', paddingVertical: 8, fontSize: 14 },
   threadSearchCount: { color: '#CBD5E1', fontSize: 11, fontWeight: '700' },
@@ -4463,15 +4891,45 @@ function createStyles() {
   messageBubble: { maxWidth: '84%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
   messageText: { color: colors.text, fontSize: 14, lineHeight: 20 },
   messageTextMine: { color: colors.white },
+  chatAttachmentContainer: { marginBottom: 4, maxWidth: 240 },
+  chatAttachmentImage: { width: 220, height: 180, borderRadius: 12, backgroundColor: '#0F172A' },
+  chatAttachmentError: { color: '#FCA5A5', fontSize: 11, marginTop: 4 },
+  viewOnceMessageButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 12, borderRadius: 12, backgroundColor: 'rgba(15,23,42,0.22)' },
+  viewOnceMessageText: { color: '#E0F2FE', fontSize: 13, fontWeight: '700' },
+  viewOnceViewer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 18, backgroundColor: 'rgba(2,6,23,0.98)' },
+  viewOnceClose: { position: 'absolute', top: 44, right: 20, zIndex: 1, width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 21, backgroundColor: '#1E293B' },
+  viewOnceImage: { width: '100%', height: '82%' },
+  viewOnceViewerLabel: { color: '#CBD5E1', fontSize: 12, marginTop: 8 },
   messageMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 5, marginTop: 5 },
   messageTime: { color: colors.muted, fontSize: 10, textAlign: 'right' },
   messageStatus: { minWidth: 12, minHeight: 14, alignItems: 'center', justifyContent: 'center' },
   messageTimeMine: { color: '#D8F1FF' },
   messageComposer: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.border },
-  threadComposerDock: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 14, marginTop: 8, marginBottom: 12, backgroundColor: 'transparent' },
-  threadComposerPill: { minHeight: 58, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, paddingRight: 14, borderRadius: 30, backgroundColor: '#000000' },
-  threadComposerInput: { flex: 1, minHeight: 48, maxHeight: 120, color: '#FFFFFF', paddingVertical: 12, fontSize: 16, textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
-  threadSendButton: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: '#000000' },
+  threadComposerDock: { gap: 8, marginHorizontal: 14, marginTop: 8, marginBottom: 12, backgroundColor: 'transparent' },
+  threadComposerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  threadAttachButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 21, borderWidth: 1, borderColor: '#334155', backgroundColor: '#0F172A' },
+  threadComposerPill: { minHeight: 48, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, paddingRight: 12, borderRadius: 24, backgroundColor: '#000000' },
+  threadComposerPillWithAttachment: { flexDirection: 'column', alignItems: 'stretch', gap: 4, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 20 },
+  threadComposerInputRow: { minHeight: 40, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  pendingMessageImage: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: '#1F2937' },
+  pendingMessageImagePreviewButton: { width: 52, height: 52, borderRadius: 12, overflow: 'hidden', backgroundColor: '#0F172A' },
+  pendingMessageImagePreview: { width: 52, height: 52, borderRadius: 12, backgroundColor: '#0F172A' },
+  pendingMessageImageName: { minWidth: 0, flex: 1, color: '#F1F5F9', fontSize: 12, fontWeight: '600' },
+  viewOnceToggle: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24, borderWidth: 1, borderColor: '#475569', backgroundColor: '#0F172A' },
+  viewOnceToggleSelected: { backgroundColor: '#0284C7', borderColor: '#38BDF8' },
+  removePendingImage: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24, borderWidth: 1, borderColor: '#334155', backgroundColor: '#0F172A' },
+  fullscreenAttachmentViewer: { flex: 1, paddingHorizontal: 14, paddingTop: 54, paddingBottom: 16, backgroundColor: 'rgba(2,6,23,0.96)' },
+  fullscreenAttachmentClose: { position: 'absolute', top: 44, right: 20, zIndex: 1, width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24, backgroundColor: '#1E293B' },
+  fullscreenAttachmentImage: { flex: 1, width: '100%', minHeight: 0 },
+  fullscreenAttachmentFooter: { gap: 8, paddingTop: 8, paddingBottom: 4 },
+  fullscreenAttachmentLabel: { color: '#CBD5E1', fontSize: 12, textAlign: 'center' },
+  fullscreenAttachmentError: { color: '#FCA5A5', fontSize: 12, textAlign: 'center' },
+  fullscreenAttachmentComposerRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  fullscreenCaptionPill: { minHeight: 48, flex: 1, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 24, backgroundColor: '#1E293B' },
+  fullscreenCaptionInput: { minHeight: 40, maxHeight: 96, color: '#FFFFFF', paddingVertical: 6, fontSize: 16 },
+  fullscreenSendButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24, backgroundColor: '#0284C7' },
+  threadComposerInput: { flex: 1, minHeight: 40, maxHeight: 108, color: '#FFFFFF', paddingVertical: 6, fontSize: 16, textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
+  threadSendButton: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#000000' },
   threadSendButtonDisabled: { opacity: 0.78 },
   composerInput: { flex: 1, minHeight: 46, maxHeight: 120, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12, color: colors.text, fontSize: 14 },
   sendButton: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.deep },
@@ -4545,7 +5003,27 @@ function createStyles() {
   profileCard: { minHeight: 270, borderRadius: 24, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', paddingVertical: 20, marginBottom: 12 },
   socialProfileContent: { paddingHorizontal: 20, paddingBottom: 36 },
   connectContent: { paddingHorizontal: 0, paddingBottom: 36 },
-  connectHero: { marginHorizontal: 16, marginTop: 6, padding: 20, borderRadius: 24, backgroundColor: colors.pale, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
+  connectGlassBlur: { ...StyleSheet.absoluteFill },
+  connectGlassTint: { ...StyleSheet.absoluteFill, backgroundColor: darkThemeActive ? 'rgba(11,18,32,0.12)' : 'rgba(255,255,255,0.16)' },
+  connectGlassHighlight: { position: 'absolute', top: 0, left: 22, right: 22, height: 1, backgroundColor: darkThemeActive ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.92)' },
+  connectHero: {
+    position: 'relative',
+    marginHorizontal: 16,
+    marginTop: 6,
+    padding: 20,
+    borderRadius: 24,
+    backgroundColor: darkThemeActive ? 'rgba(18,48,71,0.74)' : 'rgba(255,255,255,0.58)',
+    borderWidth: 1,
+    borderColor: darkThemeActive ? 'rgba(125,211,252,0.3)' : 'rgba(255,255,255,0.9)',
+    overflow: 'hidden',
+    shadowColor: colors.deep,
+    shadowOpacity: darkThemeActive ? 0.2 : 0.08,
+    shadowRadius: 22,
+    shadowOffset: { width: 0, height: 9 },
+    elevation: 3,
+  },
+  connectHeroGlowTop: { position: 'absolute', top: -98, right: -66, width: 230, height: 230, borderRadius: 115, backgroundColor: darkThemeActive ? 'rgba(56,189,248,0.22)' : 'rgba(56,189,248,0.24)' },
+  connectHeroGlowBottom: { position: 'absolute', bottom: -96, left: -72, width: 200, height: 200, borderRadius: 100, backgroundColor: darkThemeActive ? 'rgba(14,165,233,0.18)' : 'rgba(14,165,233,0.14)' },
   connectHeroMark: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   connectHeroEyebrow: { color: colors.deep, fontSize: 10, fontWeight: '900', letterSpacing: 1.4 },
   connectHeroTitle: { color: colors.text, fontSize: 24, lineHeight: 30, fontWeight: '900', marginTop: 18 },
@@ -4554,15 +5032,31 @@ function createStyles() {
   connectPrimaryAction: { minHeight: 42, flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 12, paddingHorizontal: 10, backgroundColor: colors.deep },
   connectPrimaryActionText: { color: colors.white, fontSize: 12, fontWeight: '900' },
   connectActionLabel: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  connectSecondaryAction: { minHeight: 42, flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 12, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
+  connectSecondaryAction: { minHeight: 42, flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 12, paddingHorizontal: 10, borderWidth: 1, borderColor: darkThemeActive ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.9)', backgroundColor: darkThemeActive ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.42)' },
   connectSecondaryActionText: { color: colors.deep, fontSize: 12, fontWeight: '900' },
   connectStats: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.border, marginTop: 18, paddingTop: 12 },
   connectStat: { flex: 1, alignItems: 'center' },
   connectStatValue: { color: colors.text, fontSize: 16, fontWeight: '900' },
   connectStatLabel: { color: colors.secondary, fontSize: 10, marginTop: 2 },
-  connectSectionCard: { marginHorizontal: 16, marginTop: 14, paddingHorizontal: 14, paddingBottom: 14, borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
+  connectSectionCard: {
+    position: 'relative',
+    marginHorizontal: 16,
+    marginTop: 14,
+    paddingHorizontal: 14,
+    paddingBottom: 14,
+    borderRadius: 20,
+    backgroundColor: darkThemeActive ? 'rgba(15,27,43,0.78)' : 'rgba(255,255,255,0.68)',
+    borderWidth: 1,
+    borderColor: darkThemeActive ? 'rgba(125,211,252,0.18)' : 'rgba(255,255,255,0.9)',
+    overflow: 'hidden',
+    shadowColor: colors.deep,
+    shadowOpacity: darkThemeActive ? 0.16 : 0.055,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
+  },
   connectSectionSubtitle: { color: colors.muted, fontSize: 10, marginTop: 3 },
-  connectSmallAction: { minHeight: 32, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderRadius: 10, backgroundColor: colors.pale },
+  connectSmallAction: { minHeight: 32, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: darkThemeActive ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.86)', backgroundColor: darkThemeActive ? 'rgba(125,211,252,0.12)' : 'rgba(224,242,254,0.62)' },
   connectSmallActionText: { color: colors.deep, fontSize: 11, fontWeight: '900' },
   connectEmptyHint: { color: colors.secondary, fontSize: 12, lineHeight: 18, textAlign: 'center', paddingVertical: 20, paddingHorizontal: 12 },
   instagramProfileHeader: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -4629,11 +5123,13 @@ function createStyles() {
   storyTileAvatar: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center', position: 'relative' },
   storyTileLabel: { maxWidth: 72, color: colors.secondary, fontSize: 10, textAlign: 'center' },
   storyAddBadge: { position: 'absolute', right: 0, bottom: 0, width: 21, height: 21, borderRadius: 11, borderWidth: 2, borderColor: colors.white, backgroundColor: colors.deep, alignItems: 'center', justifyContent: 'center' },
-  discoverSearchBox: { marginHorizontal: 0, marginTop: 0, marginBottom: 8 },
+  discoverSearchBox: { marginHorizontal: 0, marginTop: 0, marginBottom: 8, borderColor: darkThemeActive ? 'rgba(125,211,252,0.2)' : 'rgba(255,255,255,0.9)', backgroundColor: darkThemeActive ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.5)' },
   discoverPersonRow: { minHeight: 68, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 8, marginTop: 7, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
+  connectDiscoverPersonRow: { borderColor: darkThemeActive ? 'rgba(125,211,252,0.15)' : 'rgba(255,255,255,0.88)', backgroundColor: darkThemeActive ? 'rgba(255,255,255,0.045)' : 'rgba(255,255,255,0.48)' },
   discoverPersonIdentity: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   discoverPersonInfo: { flex: 1, marginLeft: 10 },
   followButton: { minWidth: 82, height: 34, borderRadius: 9, backgroundColor: colors.deep, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 9 },
+  connectFollowButton: { borderWidth: 1, borderColor: darkThemeActive ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.52)' },
   followButtonText: { color: colors.white, fontSize: 11, fontWeight: '800' },
   followButtonFollowing: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
   followButtonFollowingText: { color: colors.text },

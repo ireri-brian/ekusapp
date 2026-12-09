@@ -16,6 +16,9 @@ describe('ImageStorageService', () => {
     S3_SECRET_ACCESS_KEY_MEDIA: process.env.S3_SECRET_ACCESS_KEY_MEDIA,
     S3_REGION_MEDIA: process.env.S3_REGION_MEDIA,
     S3_ENDPOINT_MEDIA: process.env.S3_ENDPOINT_MEDIA,
+    S3_BUCKET_NAME_RELEASES: process.env.S3_BUCKET_NAME_RELEASES,
+    S3_ACCESS_KEY_ID_RELEASES: process.env.S3_ACCESS_KEY_ID_RELEASES,
+    S3_SECRET_ACCESS_KEY_RELEASES: process.env.S3_SECRET_ACCESS_KEY_RELEASES,
   };
   let send: jest.SpyInstance;
 
@@ -30,6 +33,9 @@ describe('ImageStorageService', () => {
     process.env.S3_SECRET_ACCESS_KEY_MEDIA = 'test-media-secret-key';
     process.env.S3_REGION_MEDIA = 'test-media-region';
     process.env.S3_ENDPOINT_MEDIA = 'http://media-localhost:9000';
+    process.env.S3_BUCKET_NAME_RELEASES = 'test-releases-bucket';
+    process.env.S3_ACCESS_KEY_ID_RELEASES = 'test-release-access-key';
+    process.env.S3_SECRET_ACCESS_KEY_RELEASES = 'test-release-secret-key';
     send = jest.spyOn(S3Client.prototype, 'send').mockImplementation(async () => ({} as never));
   });
 
@@ -117,6 +123,33 @@ describe('ImageStorageService', () => {
     }));
   });
 
+  it('stores chat images in the social bucket under a private messaging prefix', async () => {
+    const file = {
+      fieldname: 'file',
+      originalname: 'message.png',
+      encoding: '7bit',
+      mimetype: 'image/png',
+      size: 8,
+      destination: '',
+      filename: '',
+      path: '',
+      buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    } satisfies Express.Multer.File;
+
+    const stored = await service.storeMessageImage(file);
+
+    expect(stored).toMatchObject({ mimeType: 'image/png', sizeBytes: 8 });
+    expect(stored.objectKey).toMatch(/^messages\/[0-9a-f-]{36}\.png$/);
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      input: expect.objectContaining({
+        Bucket: 'test-social-bucket',
+        Key: stored.objectKey,
+        ContentType: 'image/png',
+        CacheControl: 'private, no-store',
+      }),
+    }));
+  });
+
   it('rejects invalid URLs when deleting social images', async () => {
     await expect(service.deleteSocialImage('/api/v1/media/avatars/invalid.png')).rejects.toBeInstanceOf(BadRequestException);
     expect(send).not.toHaveBeenCalled();
@@ -139,11 +172,36 @@ describe('ImageStorageService', () => {
 
     try {
       await expect(service.storeImage('social', file)).rejects.toThrow(
-        'Social media storage must use a separate bucket from essential image storage.',
+        'Social media storage must use its own bucket and credentials.',
       );
       expect(send).not.toHaveBeenCalled();
     } finally {
       process.env.S3_BUCKET_NAME_MEDIA = mediaBucket;
+    }
+  });
+
+  it('rejects social storage configured with the release bucket', async () => {
+    const releaseBucket = process.env.S3_BUCKET_NAME_RELEASES;
+    process.env.S3_BUCKET_NAME_RELEASES = process.env.S3_BUCKET_NAME_MEDIA;
+    const file = {
+      fieldname: 'file',
+      originalname: 'post.png',
+      encoding: '7bit',
+      mimetype: 'image/png',
+      size: 8,
+      destination: '',
+      filename: '',
+      path: '',
+      buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    } satisfies Express.Multer.File;
+
+    try {
+      await expect(service.storeMessageImage(file)).rejects.toThrow(
+        'Social media storage must use its own bucket and credentials.',
+      );
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      process.env.S3_BUCKET_NAME_RELEASES = releaseBucket;
     }
   });
 

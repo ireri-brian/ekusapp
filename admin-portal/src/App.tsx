@@ -455,7 +455,7 @@ function App() {
                 <div className="form-grid">
                   <label className="wide">APK file
                     <input key={apkInputKey} type="file" accept=".apk,application/vnd.android.package-archive" disabled={busy} onChange={event => setApkFile(event.currentTarget.files?.[0] || null)} required />
-                    <small>Upload a signed Android APK. It replaces the existing latest build.</small>
+                    <small>Upload a signed APK. The API stores it in the dedicated Cloudflare R2 releases bucket and replaces the latest build; credentials stay server-side.</small>
                   </label>
                 </div>
                 <button className="primary" disabled={busy || !apkFile}>{busy ? 'Uploading…' : 'Upload latest APK'}</button>
@@ -469,7 +469,7 @@ function App() {
                   </div>
                 ) : <p className="muted">No APK has been uploaded yet.</p>}
               </div>
-              <div className="notice">Release uploads use a separate public-read bucket. Configure the S3_*_RELEASES settings in the API and the website’s VITE_ANDROID_APK_URL before publishing.</div>
+              <div className="notice">APK uploads use the separate public-read Cloudflare R2 releases bucket. Configure the S3_*_RELEASES settings in the API and the website’s VITE_ANDROID_APK_URL before publishing.</div>
             </>
           )}
         </section>

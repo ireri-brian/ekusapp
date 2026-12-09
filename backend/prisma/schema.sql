@@ -183,6 +183,7 @@ CREATE TABLE "MessageReceipt" (
     "userId" TEXT NOT NULL,
     "deliveredAt" TIMESTAMP(3),
     "readAt" TIMESTAMP(3),
+    "viewedAt" TIMESTAMP(3),
 
     CONSTRAINT "MessageReceipt_pkey" PRIMARY KEY ("id")
 );
@@ -194,6 +195,7 @@ CREATE TABLE "MessageAttachment" (
     "objectKey" TEXT NOT NULL,
     "mimeType" TEXT NOT NULL,
     "sizeBytes" INTEGER NOT NULL,
+    "viewOnce" BOOLEAN NOT NULL DEFAULT false,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "MessageAttachment_pkey" PRIMARY KEY ("id")

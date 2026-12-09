@@ -117,6 +117,16 @@ export class ReleaseStorageService {
         'Android releases must use a bucket separate from essential images and social media.',
       );
     }
+    if (
+      accessKeyId === process.env.S3_ACCESS_KEY_ID?.trim() ||
+      secretAccessKey === process.env.S3_SECRET_ACCESS_KEY?.trim() ||
+      accessKeyId === process.env.S3_ACCESS_KEY_ID_MEDIA?.trim() ||
+      secretAccessKey === process.env.S3_SECRET_ACCESS_KEY_MEDIA?.trim()
+    ) {
+      throw new ServiceUnavailableException(
+        'Android releases must use credentials separate from essential images and social media.',
+      );
+    }
 
     let publicUrl: URL;
     try {

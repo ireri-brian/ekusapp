@@ -4,6 +4,7 @@ import type { Socket } from 'socket.io-client';
 import { clearSession, readSession, writeSession } from '../auth/tokenStore';
 import type { AuthSession, RegisterInput } from '../auth/types';
 import { clearCachedResponses, readCachedResponse, writeCachedResponse } from '../offline/cache';
+import { clearCachedMessageImages } from '../chat/messageImageCache';
 
 const browserLocation = typeof window === 'undefined' || typeof window.location === 'undefined'
   ? null
@@ -138,7 +139,11 @@ class ApiClient {
       try {
         if (cacheScope) await clearCachedResponses(cacheScope);
       } finally {
-        await clearSession();
+        try {
+          await clearCachedMessageImages();
+        } finally {
+          await clearSession();
+        }
       }
     }
   }
@@ -150,7 +155,7 @@ class ApiClient {
   async request<T>(
     path: string,
     init: RequestInit = {},
-    options: { authenticated?: boolean; retryUnauthorized?: boolean } = {},
+    options: { authenticated?: boolean; retryUnauthorized?: boolean; timeoutMs?: number } = {},
   ): Promise<T> {
     const authenticated = options.authenticated ?? true;
     const retryUnauthorized = options.retryUnauthorized ?? true;
@@ -159,7 +164,7 @@ class ApiClient {
       authenticated;
     let response: Response;
     try {
-      response = await this.fetch(path, init, authenticated);
+      response = await this.fetch(path, init, authenticated, options.timeoutMs);
     } catch (error) {
       const scope = cacheable ? this.cacheScope() : null;
       if (scope && error instanceof ApiError && error.status === 0) {
@@ -171,7 +176,7 @@ class ApiClient {
     if (response.status === 401 && authenticated && retryUnauthorized && this.session) {
       const refreshed = await this.refreshSession();
       if (refreshed) {
-        const retry = await this.fetch(path, init, true);
+        const retry = await this.fetch(path, init, true, options.timeoutMs);
         const result = await this.parseResponse<T>(retry);
         if (cacheable) await this.persistResponse(path, result);
         return result;
@@ -181,6 +186,30 @@ class ApiClient {
     const result = await this.parseResponse<T>(response);
     if (cacheable) await this.persistResponse(path, result);
     return result;
+  }
+
+  async downloadAsset(path: string): Promise<{
+    bytes: Uint8Array;
+    contentType: string;
+    viewOnceConsumed: boolean;
+  }> {
+    let response = await this.fetch(path, {}, true, 30_000);
+    if (response.status === 401 && this.session) {
+      const refreshed = await this.refreshSession();
+      if (refreshed) response = await this.fetch(path, {}, true, 30_000);
+    }
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null) as { message?: string | string[] } | null;
+      const message = Array.isArray(payload?.message)
+        ? payload.message.join(', ')
+        : payload?.message || `Request failed (${response.status}).`;
+      throw new ApiError(message, response.status);
+    }
+    return {
+      bytes: new Uint8Array(await response.arrayBuffer()),
+      contentType: response.headers.get('content-type') || 'application/octet-stream',
+      viewOnceConsumed: response.headers.get('x-view-once-consumed') === 'true',
+    };
   }
 
   async persistResponse<T>(path: string, value: T): Promise<void> {
@@ -197,7 +226,7 @@ class ApiClient {
     return this.session?.refreshToken.split('.')[0] || null;
   }
 
-  private async fetch(path: string, init: RequestInit, authenticated: boolean): Promise<Response> {
+  private async fetch(path: string, init: RequestInit, authenticated: boolean, timeoutMs = 15_000): Promise<Response> {
     const headers = new Headers(init.headers);
     const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
     if (init.body && !headers.has('Content-Type') && !isFormData) {
@@ -207,7 +236,7 @@ class ApiClient {
       headers.set('Authorization', `Bearer ${this.session.accessToken}`);
     }
     const controller = typeof AbortController === 'undefined' ? null : new AbortController();
-    const timeoutId = controller ? setTimeout(() => controller.abort(), 15000) : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     if (controller && init.signal) {
       if (init.signal.aborted) {
         controller.abort();
@@ -281,7 +310,11 @@ class ApiClient {
         try {
           if (scope) await clearCachedResponses(scope);
         } finally {
-          await clearSession();
+          try {
+            await clearCachedMessageImages();
+          } finally {
+            await clearSession();
+          }
         }
         return null;
       }

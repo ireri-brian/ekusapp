@@ -326,6 +326,7 @@ model MessageReceipt {
   userId    String
   deliveredAt DateTime?
   readAt    DateTime?
+  viewedAt  DateTime?
   message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@unique([messageId, userId])
@@ -338,6 +339,7 @@ model MessageAttachment {
   objectKey String
   mimeType  String
   sizeBytes Int
+  viewOnce  Boolean  @default(false)
   createdAt DateTime @default(now())
   message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
 }
