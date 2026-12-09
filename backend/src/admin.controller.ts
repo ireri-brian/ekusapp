@@ -4,6 +4,7 @@ import { EventState, MembershipStatus, RoleName } from '@prisma/client';
 import type { Express, Request } from 'express';
 import { AuthGuard } from './auth.guard';
 import { ImageStorageService } from './image-storage.service';
+import { ReleaseStorageService } from './release-storage.service';
 import {
   BroadcastDto,
   AnnouncementScheduleDto,
@@ -24,7 +25,11 @@ import { RolesGuard } from './roles.guard';
 @UseGuards(AuthGuard, RolesGuard)
 @Roles(RoleName.ADMIN, RoleName.SUPER_ADMIN)
 export class AdminController {
-  constructor(private readonly admin: AdminService, private readonly images: ImageStorageService) {}
+  constructor(
+    private readonly admin: AdminService,
+    private readonly images: ImageStorageService,
+    private readonly releases: ReleaseStorageService,
+  ) {}
   private actor(req: Request) { return req.user!.id; }
 
   @Get('dashboard')
@@ -49,6 +54,25 @@ export class AdminController {
     if (!file) throw new BadRequestException('Choose a JPEG, PNG, or WebP announcement image up to 5 MB.');
     const stored = await this.images.storeImage('announcements', file);
     return { imageUrl: stored.url };
+  }
+
+  @Get('releases/android')
+  latestAndroidRelease() {
+    return this.releases.getLatestAndroidApk();
+  }
+
+  @Post('releases/android')
+  @UseInterceptors(FileInterceptor('file', {
+    limits: { fileSize: 200 * 1024 * 1024, files: 1 },
+    fileFilter: (_request, file, callback) => callback(
+      null,
+      file.originalname.toLowerCase().endsWith('.apk') &&
+        ['application/vnd.android.package-archive', 'application/octet-stream'].includes(file.mimetype),
+    ),
+  }))
+  async uploadAndroidRelease(@UploadedFile() file?: Express.Multer.File) {
+    if (!file) throw new BadRequestException('Choose an Android APK file up to 200 MB.');
+    return this.releases.storeLatestAndroidApk(file);
   }
 
   @Patch('announcements/:id')

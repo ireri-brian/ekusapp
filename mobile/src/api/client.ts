@@ -5,16 +5,18 @@ import type { AuthSession, RegisterInput } from '../auth/types';
 import { clearCachedResponses, readCachedResponse, writeCachedResponse } from '../offline/cache';
 
 const configuredApiBase = (process.env.EXPO_PUBLIC_API_URL || 'https://kapi.dekutsochoiceawards.site/api/v1').replace(/\/+$/, '');
-const browserHost = typeof window === 'undefined'
+const browserLocation = typeof window === 'undefined' || typeof window.location === 'undefined'
   ? null
-  : window.location.hostname;
+  : window.location;
+const browserHost = browserLocation?.hostname ?? null;
+const browserProtocol = browserLocation?.protocol ?? 'http:';
 const codespacesHost = browserHost?.match(/^(.*)-\d+(\..+)$/);
 const apiBase = !configuredApiBase.startsWith('/')
   ? configuredApiBase
   : codespacesHost
-    ? `${window.location.protocol}//${codespacesHost[1]}-3002${codespacesHost[2]}${configuredApiBase}`
+    ? `${browserProtocol}//${codespacesHost[1]}-3002${codespacesHost[2]}${configuredApiBase}`
     : browserHost === 'localhost' || browserHost === '127.0.0.1'
-      ? `${window.location.protocol}//${browserHost}:3002${configuredApiBase}`
+      ? `${browserProtocol}//${browserHost}:3002${configuredApiBase}`
       : configuredApiBase;
 
 export function resolveApiAssetUrl(uri: string | null | undefined): string | null {

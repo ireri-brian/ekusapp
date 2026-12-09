@@ -56,7 +56,9 @@ jobs:
       - name: Build debug APK
         run: cd android && ./gradlew --no-daemon assembleDebug
       - name: Build production APK
-        run: cd android && ./gradlew --no-daemon assembleRelease
+        run: cd android && ./gradlew --no-daemon -Pandroid.enableMinifyInReleaseBuilds=false -Pandroid.enableShrinkResourcesInReleaseBuilds=false assembleRelease
+      - name: Verify production JavaScript bundle
+        run: unzip -l android/app/build/outputs/apk/release/app-release.apk | grep -q 'assets/index.android.bundle'
       - uses: actions/upload-artifact@v4
         with:
           name: ekusa-debug-apk

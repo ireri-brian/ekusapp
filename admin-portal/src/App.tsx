@@ -3,13 +3,14 @@ import type { FormEvent } from 'react';
 import './App.css';
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/+$/, '');
-type Section = 'overview' | 'announcements' | 'events' | 'members' | 'moderation' | 'notifications';
+type Section = 'overview' | 'announcements' | 'events' | 'members' | 'moderation' | 'notifications' | 'releases';
 type Announcement = { id: string; title: string; body: string; imageUrl?: string; targetAudience: string; state: string; pinned: boolean; priority: string; publishedAt?: string };
 type EventItem = { id: string; title: string; description: string; venue?: string; startsAt: string; capacity?: number; categoryId?: string; state: string; _count: { registrations: number } };
 type EventCategory = { id: string; name: string; _count: { events: number } };
 type Member = { id: string; username: string; email: string; status: string; createdAt: string; profile?: { displayName: string; course?: string }; roles: { role: string }[] };
+type AndroidRelease = { downloadUrl: string; fileName: string; sizeBytes: number; updatedAt: string } | null;
 
-type AdminIconName = 'overview' | 'announcements' | 'events' | 'members' | 'moderation' | 'notifications' | 'pending' | 'reports' | 'signout';
+type AdminIconName = 'overview' | 'announcements' | 'events' | 'members' | 'moderation' | 'notifications' | 'releases' | 'pending' | 'reports' | 'signout';
 
 const sections: { key: Section; label: string; icon: AdminIconName }[] = [
   { key: 'overview', label: 'Overview', icon: 'overview' },
@@ -18,6 +19,7 @@ const sections: { key: Section; label: string; icon: AdminIconName }[] = [
   { key: 'members', label: 'Members', icon: 'members' },
   { key: 'moderation', label: 'Moderation', icon: 'moderation' },
   { key: 'notifications', label: 'Notifications', icon: 'notifications' },
+  { key: 'releases', label: 'App releases', icon: 'releases' },
 ];
 
 function AdminSvgIcon({ name }: { name: AdminIconName }) {
@@ -63,6 +65,11 @@ function AdminSvgIcon({ name }: { name: AdminIconName }) {
           <circle {...strokeProps} cx="12" cy="12" r="9" />
           <path {...strokeProps} d="M12 7v5l3 2" />
         </>
+      ) : name === 'releases' ? (
+        <>
+          <path {...strokeProps} d="M12 3.5 20 8v8l-8 4.5L4 16V8l8-4.5Z" />
+          <path {...strokeProps} d="m4.5 8.3 7.5 4.2 7.5-4.2M12 12.5v8" />
+        </>
       ) : (
         <>
           <path {...strokeProps} d="M10 17l5-5-5-5M15 12H3" />
@@ -87,6 +94,9 @@ function App() {
   const [categories, setCategories] = useState<EventCategory[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [reports, setReports] = useState<{ users: any[]; posts: any[] }>({ users: [], posts: [] });
+  const [androidRelease, setAndroidRelease] = useState<AndroidRelease>(null);
+  const [apkFile, setApkFile] = useState<File | null>(null);
+  const [apkInputKey, setApkInputKey] = useState(0);
   const [announcementForm, setAnnouncementForm] = useState({ title: '', body: '', imageUrl: '', priority: 'NORMAL', targetAudience: 'ALL', scheduledAt: '' });
   const [editingAnnouncementId, setEditingAnnouncementId] = useState('');
   const [eventForm, setEventForm] = useState({ title: '', description: '', venue: '', startsAt: '', capacity: '', categoryId: '' });
@@ -127,6 +137,7 @@ function App() {
       }
       if (next === 'members') setMembers(await request('/admin/users'));
       if (next === 'moderation') setReports(await request('/admin/reports'));
+      if (next === 'releases') setAndroidRelease(await request<AndroidRelease>('/admin/releases/android'));
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : 'Unable to load this section.');
     }
@@ -199,6 +210,21 @@ function App() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function uploadAndroidRelease(event: FormEvent) {
+    await submit(event, async () => {
+      if (!apkFile) throw new Error('Choose an APK file to upload.');
+      const formData = new FormData();
+      formData.append('file', apkFile);
+      const release = await request<NonNullable<AndroidRelease>>('/admin/releases/android', {
+        method: 'POST',
+        body: formData,
+      });
+      setAndroidRelease(release);
+      setApkFile(null);
+      setApkInputKey(current => current + 1);
+    });
   }
 
   function resolveImageUrl(url: string) {
@@ -420,6 +446,32 @@ function App() {
             </div>
             <button className="primary" disabled={busy}>Create broadcast</button>
           </form>}
+          {section === 'releases' && (
+            <>
+              <div className="page-intro"><div><h2>Android app release</h2><p>Upload an APK to replace the public latest-build download.</p></div></div>
+              <form className="panel compose" onSubmit={uploadAndroidRelease}>
+                <h3>Publish latest APK</h3>
+                <p className="muted">The stable download link is updated when the upload finishes. Only APK files up to 200 MB are accepted.</p>
+                <div className="form-grid">
+                  <label className="wide">APK file
+                    <input key={apkInputKey} type="file" accept=".apk,application/vnd.android.package-archive" disabled={busy} onChange={event => setApkFile(event.currentTarget.files?.[0] || null)} required />
+                    <small>Upload a signed Android APK. It replaces the existing latest build.</small>
+                  </label>
+                </div>
+                <button className="primary" disabled={busy || !apkFile}>{busy ? 'Uploading…' : 'Upload latest APK'}</button>
+              </form>
+              <div className="panel">
+                <div className="panel-heading"><div><h3>Current public build</h3><p>Visitors download this file from the static website.</p></div><button className="subtle" onClick={() => void loadSection('releases')}>Refresh</button></div>
+                {androidRelease ? (
+                  <div className="release-current">
+                    <div><b>{androidRelease.fileName}</b><small>{(androidRelease.sizeBytes / 1024 / 1024).toFixed(1)} MB · Updated {new Date(androidRelease.updatedAt).toLocaleString()}</small></div>
+                    <a className="subtle" href={androidRelease.downloadUrl} target="_blank" rel="noreferrer">Test download</a>
+                  </div>
+                ) : <p className="muted">No APK has been uploaded yet.</p>}
+              </div>
+              <div className="notice">Release uploads use a separate public-read bucket. Configure the S3_*_RELEASES settings in the API and the website’s VITE_ANDROID_APK_URL before publishing.</div>
+            </>
+          )}
         </section>
       </main>
     </div>
